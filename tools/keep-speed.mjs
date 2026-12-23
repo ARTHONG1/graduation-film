@@ -23,7 +23,7 @@ try {
   // 끔과 켬을 번갈아 재서 순서나 글 길이의 영향을 뺀다
   const offs = [off], ons = [], avg = (l, k) => l.reduce((n, x) => n + x[k], 0) / l.length;
   for (let i = 0; i < 3; i++) {
-    if (i) { await p.click('#wipe'); await p.waitForFunction(() => /자동 보관을 껐어요/.test(safeText.textContent)); offs.push(await sum(await type())); say('보관 꺼짐', offs.at(-1)); await p.click('#keepOn'); await p.click('#askYes'); await p.waitForFunction(() => /브라우저에 보관했어요/.test(safeText.textContent), null, { timeout: 60000 }); await p.waitForTimeout(1500); }
+    if (i) { await p.click('#wipe'); await p.click('#sureYes'); await p.waitForFunction(() => /자동 보관을 껐어요/.test(safeText.textContent)); offs.push(await sum(await type())); say('보관 꺼짐', offs.at(-1)); await p.click('#keepOn'); await p.click('#askYes'); await p.waitForFunction(() => /브라우저에 보관했어요/.test(safeText.textContent), null, { timeout: 60000 }); await p.waitForTimeout(1500); }
     ons.push(await sum(await type())); say('보관 켜짐', ons.at(-1));
   }
   ok('꺼짐 상태에서 보관 0번(전체)', offs.every(x => !x.tx.length)); ok('입력 중에도 보관함', ons.every(x => x.tx.length >= 2));

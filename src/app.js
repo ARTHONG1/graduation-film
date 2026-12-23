@@ -248,6 +248,7 @@ function leave() { if (!live) return; cur = film.active[live.i].id; live = null;
 $('show').onclick = present; $('stage').addEventListener('click', e => { if (live) step(e.clientX < innerWidth * .25 ? -1 : 1); else if (moved || busy) return; else if (tipOn) close(); else toggle(); });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) leave(); });
 addEventListener('keydown', e => {
+  if (document.querySelector('dialog[open]')) return; // 창이 떠 있으면 그 창만 닫는다
   if (intro) { if (e.code === 'Escape') enter(); return; }
   if (live) { const d = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, Space: 1, Enter: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1, Backspace: -1 }[e.code]; if (d) { e.preventDefault(); step(d); } if (e.code === 'Escape') leave(); return; }
   if (e.code === 'Escape' && tipOn) return close();
@@ -324,15 +325,16 @@ let leaving = false; addEventListener('beforeunload', e => { if (!leaving && (re
 // ---------- 작업 보관 ----------
 // 동의하기 전에는 사진·글·음악을 브라우저 저장소에 쓰지 않는다
 const DOC = deck.id ?? '', day2 = t => new Date(t).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }), clock2 = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
-let wid = uid(), safe = { ok: true, on: null, some: false, at: 0, say: '', bad: false }, keeping = null, more = false, due = 0, soonT = 0, endT = 0;
+let wid = uid(), safe = { ok: true, on: null, some: false, at: 0, say: '', bad: false }, keeping = null, more = false, due = 0, soonT = 0, endT = 0, down = false; // down: 화면을 켜지 못해 편집할 수 없다
 function face2(o = {}) {
-  Object.assign(safe, { say: '', bad: false }, o); const { ok, on, some, at, say, bad } = safe; $('safe').classList.toggle('bad', bad); $('keepOn').hidden = !ok || !!on; $('wipe').hidden = !on && !some;
+  Object.assign(safe, { say: '', bad: false }, o); const { ok, on, some, at, say, bad } = safe; $('safe').classList.toggle('bad', bad); $('keepOn').hidden = down || !ok || !!on; $('wipe').hidden = !on && !some;
+  if (down) { $('safe').hidden = !say && !on && !some; $('blockKept').hidden = !some; $('safeText').textContent = say || (some ? `보관한 작업은 ${day2(safe.until)}까지 남아 있어요.` : on ? '자동 보관이 켜져 있어요. 보관한 작업은 아직 없어요.' : ''); return; }
   $('safeText').textContent = say || (!ok ? '이 브라우저에서는 작업을 보관할 수 없어요. HTML로 저장해 두세요.' : !on ? '자동 보관이 꺼져 있어요. 창이 갑자기 닫히면 저장하지 않은 작업은 사라져요.' : at ? `${clock2(at)}에 이 브라우저에 보관했어요. ${day2(on.until)}까지 다시 열 수 있어요.` : `자동 보관이 켜져 있어요. ${day2(on.until)}까지 고칠 때마다 이 브라우저에 보관해요.`);
 }
 const cantKeep = e => `보관하지 못했어요. ${e?.name === 'QuotaExceededError' ? '브라우저 저장 공간이 부족해요. ' : ''}HTML로 저장해 두세요.`;
 async function survey() { // 기한이 지난 것을 지우고 지금 상태를 읽는다
   const had = !!safe.on, r = await store.look(); clearTimeout(endT); if (r.on) endT = setTimeout(() => survey().catch(() => {}), Math.max(1000, r.on.until - Date.now() + 500));
-  safe.on = r.on; safe.some = r.works.length > 0; if (!r.on) safe.at = 0; face2(!r.on && (r.expired || had) ? { say: had && !r.expired ? '다른 창에서 자동 보관을 껐어요.' : '7일이 지나 보관한 작업을 지우고 자동 보관을 껐어요. 계속 쓰려면 다시 켜 주세요.' } : {}); return r.works;
+  safe.on = r.on; safe.some = r.works.length > 0; safe.until = Math.max(...r.works.map(w => w.until)); if (!r.on) safe.at = 0; face2(!r.on && (r.expired || had) ? { say: had && !r.expired ? '다른 창에서 자동 보관을 껐어요.' : '7일이 지나 보관한 작업을 지우고 자동 보관을 껐어요.' + (down ? '' : ' 계속 쓰려면 다시 켜 주세요.') } : {}); return r.works;
 }
 const pack = () => { const s = { doc: DOC, ...snap() }; return [s, [...photos.filter(p => !p.code).map(p => [p.key, p.bytes]), ...(music ? [[music.key, music.src]] : [])]]; };
 function soon() { if (!safe.on) return; const now = performance.now(); due ||= now + 8000; clearTimeout(soonT); soonT = setTimeout(stash, Math.max(0, Math.min(900, due - now))); } // 손이 멈추면 바로, 계속 고치고 있어도 8초마다
@@ -342,11 +344,14 @@ function stash() {
     do { more = false; try { const r = await store.keep(wid, ...pack()); if (!safe.on) break; if (!r) { await survey(); break; } safe.some = true; face2({ at: r.at }); } catch (e) { console.error(e); if (safe.on) face2({ say: cantKeep(e), bad: true }); } } while (more);
   })().finally(() => { keeping = null; });
 }
+// 지우기 전에 한 번 더 묻는다. 그만두거나 ESC를 누르면 아무것도 바뀌지 않는다
+const sure = text => new Promise(ok => { const d = $('sure'); $('sureText').textContent = text; d.returnValue = ''; d.onclose = () => ok(d.returnValue === 'yes'); d.showModal(); }); $('sureNo').onclick = () => $('sure').close(); $('sureYes').onclick = () => $('sure').close('yes');
 $('keepOn').onclick = () => { $('askUntil').textContent = `오늘부터 ${day2(Date.now() + store.DAYS * 864e5)}`; $('ask').showModal(); }; $('askNo').onclick = () => $('ask').close();
 $('askYes').onclick = async () => { $('ask').close(); try { await store.allow(); await survey(); if (rev || photos.some(p => !p.code)) await stash(); } catch (e) { console.error(e); face2({ say: '자동 보관을 켜지 못했어요. HTML로 저장해 두세요.', bad: true }); } };
 $('wipe').onclick = async () => {
+  if (!await sure(`이 브라우저에 보관한 작업을 모두 지우고 자동 보관을 꺼요. 되돌릴 수 없어요.${down ? '' : ' 지금 화면의 작업은 그대로 있어요.'}`)) return;
   clearTimeout(soonT); clearTimeout(endT); due = 0; more = false; safe.on = null; safe.at = 0;
-  try { if (await store.wipe()) throw new Error('left'); safe.some = false; $('kept').replaceChildren(); $('kept').hidden = true; face2({ say: '보관한 작업을 모두 지우고 자동 보관을 껐어요. 지금 화면의 작업은 그대로 있어요.' }); }
+  try { if (await store.wipe()) throw new Error('left'); safe.some = false; $('kept').replaceChildren(); $('kept').hidden = true; face2({ say: '보관한 작업을 모두 지우고 자동 보관을 껐어요.' + (down ? '' : ' 지금 화면의 작업은 그대로 있어요.') }); }
   catch (e) { console.error(e); safe.some = true; face2({ say: '모두 지우지 못했어요. 다시 눌러 주세요. 계속 안 되면 브라우저 설정에서 이 사이트의 데이터를 지워 주세요.', bad: true }); }
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden && due) stash(); });
@@ -355,7 +360,7 @@ async function onceMore() { // 그래픽 오류 때 한 번만 보관하고 새�
 }
 function shelf(works) { // 첫 화면에 보관한 작업을 보여 준다. 이름은 적지 않는다
   const l = works.filter(w => !DOC || w.doc === DOC); $('kept').hidden = !l.length; $('make').classList.toggle('main', !l.length && !deck.text); if (l.length) $('watch').classList.remove('main');
-  $('kept').replaceChildren(...l.map((w, i) => { const li = el('li', {}, el('span', { textContent: `${day2(w.at)} ${clock2(w.at)} · 넣은 사진 ${w.count}장` }), el('button', { type: 'button', className: i ? 'btn' : 'btn main', textContent: '이어서 하기', onclick: () => resume(w) }), el('button', { type: 'button', className: 'btn', textContent: '지우기', onclick: async () => { try { await store.drop(w.id); shelf(await survey()); } catch (e) { console.error(e); $('lead').textContent = '지우지 못했어요. 다시 눌러 주세요.'; } } })); return li; }));
+  $('kept').replaceChildren(...l.map((w, i) => { const li = el('li', {}, el('span', { textContent: `${day2(w.at)} ${clock2(w.at)} · 넣은 사진 ${w.count}장` }), el('button', { type: 'button', className: i ? 'btn' : 'btn main', textContent: '이어서 하기', onclick: () => resume(w) }), el('button', { type: 'button', className: 'btn', textContent: '지우기', onclick: async () => { if (!await sure(`${day2(w.at)} ${clock2(w.at)}에 보관한 작업이에요. 넣은 사진은 ${w.count}장이에요. 되돌릴 수 없어요.`)) return; try { await store.drop(w.id); shelf(await survey()); } catch (e) { console.error(e); $('lead').textContent = '지우지 못했어요. 다시 눌러 주세요.'; } } })); return li; }));
 }
 async function fill(d, tell) { // 저장된 HTML이나 보관한 작업에서 사진과 배치를 되살린다
   const list = []; for (const [i, p] of d.photos.entries()) { tell(i / d.photos.length); const own = !DEMO.includes(p.code), bytes = own && (p.bytes ?? new Uint8Array(await (await fetch(p.src)).arrayBuffer())); list.push(Object.assign(own ? await toPhoto(new Blob([bytes]), { fx: p.fx, fy: p.fy, bytes, key: p.key }) : framed(paint(p.code), p.fx, p.fy), { code: own ? undefined : p.code, mine: own && (p.mine ?? true), solo: !!p.solo })); await rest(); }
@@ -391,6 +396,13 @@ $('view').addEventListener('webglcontextlost', e => { e.preventDefault(); losses
 $('view').addEventListener('webglcontextrestored', () => { back?.(true); if (stuck && !tired) mend(true); });
 
 // ---------- 시작 ----------
+// 화면을 켜지 못했을 때: 3D가 막힌 것과 그 밖의 까닭을 나눠 알려 준다. 보관한 작업은 지울 수만 있다
+async function dead() {
+  let gl = null; try { gl = $('view').getContext('webgl2'); } catch {} const off = !gl || gl.isContextLost(), again = performance.getEntriesByType('navigation')[0]?.type === 'reload' ? '다시 열었지만 아직 ' : '';
+  down = true; face2(); wait(null); bare(); $('stage').hidden = true; $('blockName').textContent = again + (off ? '3D 화면을 켤 수 없어요' : '졸업 필름을 열지 못했어요'); $('blockGl').hidden = !off; $('blockEtc').hidden = off; $('block').hidden = false;
+  await survey().catch(e => { console.warn(e); face2({ ok: false }); });
+}
+$('retry').onclick = () => { leaving = true; location.reload(); };
 (async () => {
   lock(true);
   try {
@@ -398,5 +410,5 @@ $('view').addEventListener('webglcontextrestored', () => { back?.(true); if (stu
     reel(); await film.load({ data: data(), list: id => lists[id] }, k => wait('필름을 현상하고 있어요', .4 + k * .6));
     thumbs(SCENES.map(s => s.id)); if (deck.music) await setMusic(deck.music.src, deck.music.name, deck.music); else jam(); wait(null); lock(false); cur = film.active.find(s => s.id === 'title')?.id ?? film.active[0].id; panel(); reel(); await survey().then(shelf).catch(e => { console.warn(e); face2({ ok: false }); }); loading = false; overture(); note('화면에서 사진이나 글자를 누르면 바로 바꿀 수 있어요. 사진과 음악 파일은 끌어다 놓아도 돼요.'); document.documentElement.dataset.ready = 1;
     sound().catch(e => console.error(e)); // 음악은 화면을 보는 동안 만들어 둔다
-  } catch (e) { console.error(e); wait(null); bare(); const kept = await survey().catch(() => []); note(`이 브라우저에서는 3D 화면을 켤 수 없어요. ${kept.length ? '보관한 작업은 남아 있으니 브라우저를 완전히 닫았다가 다시 열어 주세요.' : '최신 크롬에서 열어 주세요.'}`, true); }
+  } catch (e) { console.error(e); await dead(); }
 })();
