@@ -187,10 +187,12 @@ dialog .row { justify-content: flex-end; }
   <header>
     <h1><canvas id="logo" role="img" aria-label="졸업 필름"></canvas></h1>
     <button class="btn" id="add" type="button">사진 한꺼번에 넣기</button>
+    <button class="btn" id="folder" type="button">사진 폴더 넣기</button>
     <button class="btn" id="song" type="button">내 음악 넣기</button>
     <button class="btn" id="show" type="button">발표하기</button>
     <div class="saves"><button class="btn main" id="mp4" type="button">MP4 저장</button><select class="btn" id="size" aria-label="MP4 화질"><option value="1080">1080p</option><option value="720">720p</option></select>{{<button class="btn" id="ppt" type="button">PPT 저장</button>|}}<button class="btn" id="html" type="button">HTML 저장</button><button class="btn" id="stop" type="button" hidden>취소</button></div>
     <input type="file" id="files" accept="image/*" multiple hidden>
+    <input type="file" id="dir" webkitdirectory multiple hidden>
     <input type="file" id="one" accept="image/*" hidden>
     <input type="file" id="music" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac" hidden>
   </header>

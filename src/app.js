@@ -85,30 +85,47 @@ async function read(files) {
   note(bad.length ? `열지 못한 사진 ${bad.length}장: ${bad.slice(0, 3).join(', ')}. JPG로 바꿔서 다시 넣어 주세요.` : '', bad.length > 0); return ok;
 }
 const images = l => [...l].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|avif)$/i.test(f.name));
-async function addMany(l) { // 예시 사진만 걷어 내고 직접 넣은 사진은 남긴다
+async function addMany(l, dir = false) { // 예시 사진만 걷어 내고 직접 넣은 사진은 남긴다
   const files = images(l); if (!files.length || busy) return; pause(); const kept = photos.filter(p => p.mine), room = MAX - kept.length, got = room ? await read(files.slice(0, room)) : [];
   if (got.length) { photos = [...kept, ...got.map(p => Object.assign(p, { mine: true }))]; for (const id in pins) for (const i in pins[id]) if (!pins[id][i].mine) delete pins[id][i]; slot = -1; tipOn = false; relayout(); panel(); }
-  if (files.length > room) note(`사진은 ${MAX}장까지 넣을 수 있어요.`, true); else if (got.length && !$('note').classList.contains('bad')) note(`사진 ${got.length}장을 장면마다 나눠 넣었어요.`);
+  if (files.length > room) note(dir && got.length ? `폴더의 사진 ${files.length}장 중 이름순으로 앞의 ${got.length}장을 넣었어요. 사진은 모두 ${MAX}장까지 넣을 수 있어요.` : `사진은 ${MAX}장까지 넣을 수 있어요.`, true); else if (got.length && !$('note').classList.contains('bad')) note(`사진 ${got.length}장을 장면마다 나눠 넣었어요.`);
 }
 async function addOne(l, i, id = cur) { const f = images(l)[0]; if (!f || busy) return; const [p] = await read([f]); if (!p) return; photos.push(Object.assign(p, { mine: true, solo: true })); choose(p, i, id); }
 function choose(p, i = slot, id = cur) { (pins[id] ??= {})[i] = p; if (id === cur) slot = i; relayout(); panel(); }
 function trade(a, b) { const l = lists[cur]; Object.assign(pins[cur] ??= {}, { [a]: l[b], [b]: l[a] }); if (slot >= 0) slot = b; relayout(); panel(); note(`사진 ${a + 1}과 ${b + 1}의 자리를 바꿨어요.`); }
 // 끌어다 놓은 파일: 음악이면 음악으로, 사진이면 놓은 자리에
 const songs = l => [...l].filter(f => f.type.startsWith('audio/') || /\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(f.name));
+// 폴더: 하위 폴더까지 찾아 이름순(1, 2, 10)으로 놓는다. 점으로 시작하는 숨은 파일은 뺀다
+const byName = new Intl.Collator('ko', { numeric: true }).compare, inOrder = l => images(l.filter(([p]) => !p.split('/').some(s => s.startsWith('.'))).sort((a, b) => byName(a[0], b[0])).map(a => a[1]));
+function addFolder(l) { if (busy) return; if (intro) return enter(() => addFolder(l)); const fs = inOrder(l); fs.length ? addMany(fs, true) : note('이 폴더에서 사진을 찾지 못했어요. 사진이 든 폴더인지 확인해 주세요.', true); }
+async function walk(e, path = '') {
+  const at = path + e.name; if (e.isFile) return [[at, await new Promise((r, x) => e.file(r, x))]];
+  const rd = e.createReader(), all = []; for (;;) { const part = await new Promise((r, x) => rd.readEntries(r, x)); if (!part.length) break; all.push(...part); } // 한 번에 100개까지만 준다
+  const out = []; for (const k of all) out.push(...await walk(k, at + '/')); return out;
+}
+// 내려받은 HTML을 바로 열면(file://) 크롬이 위 방식을 막는다. 그때는 파일 핸들로 읽는다
+async function walkHandle(h, path = '') { const at = path + h.name; if (h.kind === 'file') return [[at, await h.getFile()]]; const out = []; for await (const k of h.values()) out.push(...await walkHandle(k, at + '/')); return out; }
+// 놓은 것에 폴더가 있으면 그 안의 사진을 모두 넣고, 파일만 있으면 놓은 자리에 넣는다
+function land(d, i = -1) {
+  const es = [...d.items].map(t => t.webkitGetAsEntry?.()).filter(Boolean); if (!es.some(e => e.isDirectory)) return take(d.files, i); if (busy) return;
+  const m = songs(d.files)[0], hs = location.protocol === 'file:' && DataTransferItem.prototype.getAsFileSystemHandle ? [...d.items].filter(t => t.kind === 'file').map(t => t.getAsFileSystemHandle()) : null; note('폴더를 살펴보고 있어요.'); // 핸들은 놓은 그 순간에만 받을 수 있다
+  Promise.all(hs ? hs.map(async h => walkHandle(await h)) : es.map(e => walk(e))).then(l => { if (m) useSong(m); addFolder(l.flat()); }).catch(e => { console.warn(e); note('끌어다 놓은 폴더를 열지 못했어요. 위의 ‘사진 폴더 넣기’로 골라 주세요.', true); });
+}
 function take(l, i = -1) { if (busy) return; if (intro) return enter(() => take(l, i)); const m = songs(l)[0]; if (m) useSong(m); if (images(l).length) i < 0 ? addMany(l) : addOne(l, i); else if (!m) note('사진이나 음악 파일을 넣어 주세요.', true); }
 $('add').onclick = () => $('files').click(); $('files').onchange = e => { const l = [...e.target.files]; e.target.value = ''; addMany(l); };
+$('folder').hidden = !('webkitdirectory' in $('dir')); $('folder').onclick = () => $('dir').click(); $('dir').onchange = e => { const l = [...e.target.files]; e.target.value = ''; addFolder(l.map(f => [f.webkitRelativePath || f.name, f])); };
 $('swap').onclick = () => $('one').click(); $('one').onchange = e => { const l = [...e.target.files]; e.target.value = ''; addOne(l, slot); };
 $('del').onclick = () => { const p = lists[cur][slot]; if (photos.length < 2) return note('사진이 한 장은 있어야 해요.', true); photos = photos.filter(x => x !== p); for (const id in pins) for (const i in pins[id]) if (pins[id][i] === p) delete pins[id][i]; relayout(); panel(); };
 $('focus').onpointerdown = e => { const r = $('focus').querySelector('img').getBoundingClientRect(), p = lists[cur][slot]; p.fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); p.fy = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)); relayout(SCENES.map(s => s.id).filter(id => lists[id].includes(p))); panel(); };
 addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
-addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); take(e.dataTransfer.files); } });
+addEventListener('drop', e => { if (e.dataTransfer?.files.length) { e.preventDefault(); land(e.dataTransfer); } });
 
 // ---------- 편집 칸 ----------
 function panel() {
   const s = scene(cur), off = film?.off.has(cur); $('scene').textContent = s.label; $('skip').textContent = off ? '다시 넣기' : '이 장면 빼기'; $('skip').disabled = busy || (!off && film?.active.length === 1);
   $('slots').replaceChildren(...(lists[cur] ?? []).map((p, i) => {
     const b = el('button', { type: 'button', disabled: busy }); b.style.backgroundImage = `url(${p.thumb})`; b.style.backgroundPosition = `${p.fx * 100}% ${p.fy * 100}%`; b.setAttribute('aria-label', `${s.label} 사진 ${i + 1}`); b.setAttribute('aria-pressed', i === slot);
-    b.onclick = () => slot === i ? close() : select({ slot: i }); b.ondragover = () => b.classList.add('over'); b.ondragleave = () => b.classList.remove('over'); b.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); take(e.dataTransfer.files, i); }; return el('li', {}, b);
+    b.onclick = () => slot === i ? close() : select({ slot: i }); b.ondragover = () => b.classList.add('over'); b.ondragleave = () => b.classList.remove('over'); b.ondrop = e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); land(e.dataTransfer, i); }; return el('li', {}, b);
   }));
   const p = lists[cur]?.[slot]; $('edit').hidden = !p;
   if (p) {
@@ -174,7 +191,7 @@ function marks() { // 멈춘 화면 위에 바꿀 수 있는 자리를 그린다
     e.firstChild.textContent = name + ' 바꾸기'; e.dataset.name = q.key || q.slot; if (q.key) e.dataset.key = q.key; else e.dataset.slot = q.slot;
     e.onclick = ev => { ev.stopPropagation(); if (!moved) select(q.key ? { key: q.key } : { slot: q.slot }); }; e.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); e.onclick(ev); } };
     if (!q.key) e.onpointerdown = ev => grab(ev, q.slot);
-    e.ondragover = () => e.classList.add('over'); e.ondragleave = () => e.classList.remove('over'); if (q.slot >= 0) e.ondrop = ev => { if (!ev.dataTransfer.files.length) return; ev.preventDefault(); ev.stopPropagation(); take(ev.dataTransfer.files, q.slot); };
+    e.ondragover = () => e.classList.add('over'); e.ondragleave = () => e.classList.remove('over'); if (q.slot >= 0) e.ondrop = ev => { if (!ev.dataTransfer.files.length) return; ev.preventDefault(); ev.stopPropagation(); land(ev.dataTransfer, q.slot); };
     return e;
   })); if (had) g.querySelector(`[data-name="${had}"]`)?.focus(); tip();
 }
@@ -266,7 +283,7 @@ addEventListener('keydown', e => {
 }, true);
 
 // ---------- 저장 ----------
-function lock(on) { busy = on; for (const id of ['add', 'song', 'unsong', 'show', 'mp4', 'size', ...(TALL ? [] : ['ppt']), 'html', 'seek', 'big', 'full', 'from', 'vol', 'sfx']) $(id).disabled = on && !(id === 'html' && stuck && !job); panel(); reel(); marks(); }
+function lock(on) { busy = on; for (const id of ['add', 'folder', 'song', 'unsong', 'show', 'mp4', 'size', ...(TALL ? [] : ['ppt']), 'html', 'seek', 'big', 'full', 'from', 'vol', 'sfx']) $(id).disabled = on && !(id === 'html' && stuck && !job); panel(); reel(); marks(); }
 // 저장이 안 된 까닭에 맞춰 바로 해 볼 수 있는 일을 알려 준다. 편집한 내용은 저장과 상관없이 그대로다
 function whyNot(e) {
   const small = $('size').value === '720', less = small ? '' : 'MP4 화질을 720p로 바꿔 다시 저장해 보세요. ', keep = ' 편집한 내용은 그대로 있어요.';
@@ -418,7 +435,7 @@ $('retry').onclick = () => { leaving = true; location.reload(); };
   try {
     film = new Film($('view')); await fill(deck, k => wait('필름을 꺼내고 있어요', k * .4));
     reel(); await film.load({ data: data(), list: id => lists[id] }, k => wait('필름을 현상하고 있어요', .4 + k * .6));
-    thumbs(SCENES.map(s => s.id)); if (deck.music) await setMusic(deck.music.src, deck.music.name, deck.music); else jam(); wait(null); lock(false); cur = film.active.find(s => s.id === 'title')?.id ?? film.active[0].id; panel(); reel(); await survey().then(shelf).catch(e => { console.warn(e); face2({ ok: false }); }); loading = false; overture(); note('화면에서 사진이나 글자를 누르면 바로 바꿀 수 있어요. 사진과 음악 파일은 끌어다 놓아도 돼요.'); document.documentElement.dataset.ready = 1;
+    thumbs(SCENES.map(s => s.id)); if (deck.music) await setMusic(deck.music.src, deck.music.name, deck.music); else jam(); wait(null); lock(false); cur = film.active.find(s => s.id === 'title')?.id ?? film.active[0].id; panel(); reel(); await survey().then(shelf).catch(e => { console.warn(e); face2({ ok: false }); }); loading = false; overture(); note('화면에서 사진이나 글자를 누르면 바로 바꿀 수 있어요. 사진, 사진 폴더, 음악 파일은 끌어다 놓아도 돼요.'); document.documentElement.dataset.ready = 1;
     sound().catch(e => console.error(e)); // 음악은 화면을 보는 동안 만들어 둔다
   } catch (e) { console.error(e); await dead(); }
 })();
