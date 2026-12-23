@@ -1,0 +1,20 @@
+{
+  "name": "film-camera-graduation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "python3 -m http.server 5178 --bind 127.0.0.1",
+    "build": "node tools/build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/black-han-sans": "^5.3.1",
+    "@fontsource/nanum-myeongjo": "^5.3.1",
+    "@fontsource/nanum-pen-script": "^5.3.1",
+    "@fontsource/oswald": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "jszip": "^3.10.2",
+    "mediabunny": "^1.66.8",
+    "pptxgenjs": "^4.0.1",
+    "three": "^0.188.0"
+  }
+}

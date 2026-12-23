@@ -1,0 +1,6 @@
+node_modules/
+.shots/
+demo/
+예시/
+.DS_Store
+.playwright-cli/
