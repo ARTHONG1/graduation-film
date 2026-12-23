@@ -47,7 +47,7 @@ for (const name of names) {
   const [fault, height, secs, way, act] = CASES[name]; console.log(`\n[${name}] 고장=${fault || '없음'} ${height}p ${secs}초`);
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), p = await ctx.newPage(), $e = (f, a) => p.evaluate(f, a);
   p.on('pageerror', e => { ok('페이지 오류 없음', false, e.message); }); p.on('dialog', d => d.accept()); await p.addInitScript(() => { delete window.showSaveFilePicker; }); await p.addInitScript(TINY); await p.addInitScript(FAULT, fault);
-  await p.goto(pathToFileURL(PAGE).href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
+  await p.goto(/^https?:/.test(PAGE) ? PAGE : pathToFileURL(PAGE).href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
   if (secs === 5) for (const id of ['camera', 'strip', 'darkroom', 'cuts', 'table', 'line', 'letter', 'finale']) { await p.click(`[data-id=${id}]`); await p.click('#skip'); }
   await p.click('[data-id=title]'); await p.fill('#f_name', '저장시험'); await p.waitForTimeout(1200); await p.selectOption('#size', String(height));
 
