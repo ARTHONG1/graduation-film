@@ -8,6 +8,8 @@ const lin = (g, x0, y0, x1, y1, st) => { const l = g.createLinearGradient(x0, y0
 const rad = (g, x, y, r, st) => { const l = g.createRadialGradient(x, y, 0, x, y, r); st.forEach(([p, c]) => l.addColorStop(p, c)); return l; };
 const glow = (g, x, y, r, c, a = 1, op = 'screen') => { g.save(); g.globalCompositeOperation = op; g.globalAlpha = a; g.fillStyle = rad(g, x, y, r, [[0, c], [.25, c.replace(/[\d.]+\)$/, '.45)')], [.55, c.replace(/[\d.]+\)$/, '.12)')], [1, c.replace(/[\d.]+\)$/, '0)')]]); g.fillRect(x - r, y - r, 2 * r, 2 * r); g.restore(); };
 
+// 가장자리가 부드러운 원. 작은 도형마다 흐림 필터를 거는 것보다 훨씬 빠르다
+const soft = (g, x, y, r, b, c) => { const z = r + b, h = c + '00'; g.fillStyle = rad(g, x, y, z, [[0, c], [Math.max(0, (r - b) / z), c], [r / z, c + '80'], [1, h]]); g.beginPath(); g.arc(x, y, z, 0, TAU); g.fill(); };
 // 구름 한 겹. 4분의 1 크기에서 프랙탈 잡음으로 두께를 구하고, 해가 있는 쪽 두께와 비교해 밝은 면과 그늘을 나눈다
 const hx = c => [1, 3, 5].map(i => parseInt(c.length < 5 ? c[(i + 1) / 2].repeat(2) : c.slice(i, i + 2), 16));
 function noise() {
@@ -40,8 +42,8 @@ function cap(g, x, y, s, rot = 0, tilt = .32, col = '#14141d', tassel = '#d9a437
 // 뒷모습의 졸업생. 단위: 키 = 1
 function person(g, X, Y, H, o = {}) {
   const { la = 12, ra = 12, hair = 'short', capOn = true, gown = '#15172a', hood = '#c9a24a', lean = 0, walk = .0, skin = '#8d5a41', skirt = false, hold = null, blur = 0, rim = 'rgba(255,196,120,1)', rimA = 1, W, Ht, sway = 0, ground = true, cast = 0 } = o;
-  const [c, x] = mk(W, Ht);
-  x.translate(X, Y); x.rotate(lean); x.scale(H, -H); x.lineCap = 'round'; x.lineJoin = 'round';
+  const ox = Math.max(0, Math.floor(X - H * .74)), oy = Math.max(0, Math.floor(Y - H * 1.38)), bw = Math.max(1, Math.min(W, Math.ceil(X + H * .74)) - ox), bh = Math.max(1, Math.min(Ht, Math.ceil(Y + H * .12)) - oy); // 인물 둘레만큼만 쓴다
+  const [c, x] = mk(bw, bh), pose = x => { x.translate(X - ox, Y - oy); x.rotate(lean); x.scale(H, -H); x.lineCap = 'round'; x.lineJoin = 'round'; }; pose(x);
   // 다리
   const leg = (sx, off, lift) => { x.strokeStyle = skirt ? skin : '#10111a'; x.lineWidth = skirt ? .036 : .058; x.beginPath(); x.moveTo(sx, .34); x.quadraticCurveTo(sx + off * .3, .17, sx + off, .03 + lift); x.stroke(); x.fillStyle = '#0a0a0e'; x.beginPath(); x.ellipse(sx + off, .018 + lift, .032, .02, 0, 0, TAU); x.fill(); };
   leg(-.045, -.01 - walk, walk * .35); leg(.045, .01 + walk * .4, 0);
@@ -62,7 +64,9 @@ function person(g, X, Y, H, o = {}) {
   x.beginPath(); x.moveTo(-.04, .835); x.quadraticCurveTo(-.1, .822, -.125, .775); x.quadraticCurveTo(-.118, .55, -.168 + sway, .235);
   x.quadraticCurveTo(-.09 + sway, .205, -.03 + sway, .222); x.quadraticCurveTo(.05 + sway, .2, .168 + sway, .238); x.quadraticCurveTo(.118, .55, .125, .775); x.quadraticCurveTo(.1, .822, .04, .835); x.closePath(); x.fill();
   x.save(); x.clip(); // 어깨에서 떨어지는 천의 주름: 넓고 흐린 그늘 위에 가는 빛
-  for (let i = -5; i <= 5; i++) { const b = i * .027 + rr(-.006, .006) + sway, top = rr(.6, .76), wd = rr(.010, .021); x.filter = `blur(${Math.max(.8, H * .0042)}px)`; x.strokeStyle = 'rgba(2,3,10,.62)'; x.lineWidth = wd; x.beginPath(); x.moveTo(i * .016, top); x.quadraticCurveTo(i * .021, .45, b, .2); x.stroke(); x.strokeStyle = 'rgba(132,146,205,.30)'; x.lineWidth = wd * .55; x.beginPath(); x.moveTo(i * .016 + .009, top - .03); x.quadraticCurveTo(i * .021 + .012, .45, b + .014, .2); x.stroke(); } x.filter = 'none';
+  const [fc, f] = mk(bw, bh); pose(f);
+  for (let i = -5; i <= 5; i++) { const b = i * .027 + rr(-.006, .006) + sway, top = rr(.6, .76), wd = rr(.010, .021); f.strokeStyle = 'rgba(2,3,10,.62)'; f.lineWidth = wd; f.beginPath(); f.moveTo(i * .016, top); f.quadraticCurveTo(i * .021, .45, b, .2); f.stroke(); f.strokeStyle = 'rgba(132,146,205,.30)'; f.lineWidth = wd * .55; f.beginPath(); f.moveTo(i * .016 + .009, top - .03); f.quadraticCurveTo(i * .021 + .012, .45, b + .014, .2); f.stroke(); }
+  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.filter = `blur(${Math.max(.8, H * .0042)}px)`; x.drawImage(fc, 0, 0); x.restore();
   x.fillStyle = lin(x, 0, .84, 0, .2, [[0, 'rgba(150,160,210,.20)'], [.35, 'rgba(90,100,150,0)'], [1, 'rgba(0,0,0,.38)']]); x.fillRect(-.3, .15, .6, .75); x.restore();
   // 후드(등 쪽 V)
   x.fillStyle = hood; x.beginPath(); x.moveTo(-.062, .835); x.quadraticCurveTo(-.08, .7, 0, .585); x.quadraticCurveTo(.08, .7, .062, .835); x.quadraticCurveTo(.05, .72, 0, .655); x.quadraticCurveTo(-.05, .72, -.062, .835); x.fill();
@@ -79,11 +83,11 @@ function person(g, X, Y, H, o = {}) {
   if (capOn) { x.save(); x.scale(1, -1); cap(x, 0, -.972, .118, rr(-.06, .06), .3, '#171824', hood); x.restore(); }
   if (hold) hold(x, hl, hr);
   // 역광 림라이트
-  const [r, q] = mk(W, Ht); q.drawImage(c, 0, 0); q.globalCompositeOperation = 'destination-out'; q.filter = `blur(${Math.max(1.5, H * .0075)}px)`; q.drawImage(c, 0, H * .006); q.drawImage(c, 0, H * .006); q.filter = 'none';
-  q.globalCompositeOperation = 'source-in'; q.fillStyle = rim; q.fillRect(0, 0, W, Ht);
+  const [r, q] = mk(bw, bh); q.drawImage(c, 0, 0); q.globalCompositeOperation = 'destination-out'; q.filter = `blur(${Math.max(1.5, H * .0075)}px)`; q.drawImage(c, 0, H * .006); q.drawImage(c, 0, H * .006); q.filter = 'none';
+  q.globalCompositeOperation = 'source-in'; q.fillStyle = rim; q.fillRect(0, 0, bw, bh);
   if (ground) { g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgba(22,12,18,.62)'; g.filter = `blur(${H * .012}px)`; g.beginPath(); g.ellipse(X, Y - H * .008, H * .13, H * .014, 0, 0, TAU); g.fill(); // 발밑 그늘과 해 반대쪽으로 눕는 긴 그림자
     g.globalAlpha = .55; g.filter = `blur(${H * .02}px)`; g.fillStyle = lin(g, 0, Y, 0, Y + H * .34, [[0, 'rgba(18,10,18,.75)'], [1, 'rgba(18,10,18,0)']]); g.beginPath(); g.moveTo(X - H * .07, Y - H * .01); g.lineTo(X + H * .07, Y - H * .01); g.lineTo(X + H * (.17 + cast), Y + H * .34); g.lineTo(X + H * (cast - .17), Y + H * .34); g.fill(); g.restore(); }
-  g.save(); if (blur) g.filter = `blur(${blur}px)`; g.drawImage(c, 0, 0); g.globalCompositeOperation = 'screen'; g.globalAlpha = rimA; g.drawImage(r, 0, 0); g.globalAlpha = rimA * .6; g.filter = `blur(${H * .012 + blur}px)`; g.drawImage(r, 0, 0); g.restore();
+  g.save(); if (blur) g.filter = `blur(${blur}px)`; g.drawImage(c, ox, oy); g.globalCompositeOperation = 'screen'; g.globalAlpha = rimA; g.drawImage(r, ox, oy); g.globalAlpha = rimA * .6; g.filter = `blur(${H * .012 + blur}px)`; g.drawImage(r, ox, oy); g.restore();
 }
 function flower(g, x, y, r, col, kind) {
   g.save(); g.translate(x, y); g.rotate(R() * TAU);
@@ -93,7 +97,7 @@ function flower(g, x, y, r, col, kind) {
     g.save(); g.rotate(a); g.translate(d, 0);
     const L = col[2] + (kind === 'rose' ? k * -14 : rr(-5, 5));
     g.fillStyle = rad(g, -pr * .4, 0, pr * 1.5, [[0, `hsl(${col[0]},${col[1]}%,${L - 18}%)`], [.55, `hsl(${col[0]},${col[1]}%,${L}%)`], [1, `hsl(${col[0]},${col[1]}%,${Math.min(97, L + 11)}%)`]]);
-    g.shadowColor = 'rgba(60,10,20,.45)'; g.shadowBlur = r * .12; g.beginPath(); g.ellipse(0, 0, pr, pr * .82, 0, 0, TAU); g.fill(); g.restore();
+    const body = g.fillStyle, e = r * .1, z = pr + e; g.save(); g.scale(1, .84); g.fillStyle = rad(g, 0, 0, z, [[0, 'rgba(60,10,20,.45)'], [Math.max(0, (pr - e) / z), 'rgba(60,10,20,.42)'], [pr / z, 'rgba(60,10,20,.2)'], [1, 'rgba(60,10,20,0)']]); g.beginPath(); g.arc(0, 0, z, 0, TAU); g.fill(); g.restore(); g.fillStyle = body; g.beginPath(); g.ellipse(0, 0, pr, pr * .82, 0, 0, TAU); g.fill(); g.restore();
   }
   if (kind !== 'rose') { g.fillStyle = '#d8a02c'; for (let i = 0; i < 40; i++) { const a = R() * TAU, d = Math.sqrt(R()) * r * .24; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, r * .035, 0, TAU); g.fill(); } }
   g.restore();
@@ -126,12 +130,15 @@ function school(g, x, y, w, h, wall, win, lit = .25) {
   for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { g.fillStyle = R() < .4 ? 'rgba(255,226,160,.95)' : win; g.fillRect(tx + tw * (.12 + i * .28), y - th * (.66 - j * .15), tw * .2, th * .1); }
   g.fillStyle = '#1b1614'; g.fillRect(tx + tw * .25, y - th * .16, tw * .5, th * .16);
 }
+// 밝고 어두운 점이 섞인 필름 입자 무늬
+let speckle = null; export const forgetDemo = () => { speckle = null; };
+function speckles() { const [c, g] = mk(256, 256), d = g.createImageData(256, 256), a = d.data; for (let i = 0; i < a.length; i += 4) { const n = Math.random() + Math.random() - 1; a[i] = a[i + 1] = a[i + 2] = n > 0 ? 255 : 0; a[i + 3] = Math.abs(n) * 26; } g.putImageData(d, 0, 0); return c; }
 function finish(g, w, h, o = {}) {
   const { warm = .12, vig = .45, grain = 9, bloom = .34 } = o;
   { const [s, q] = mk(w >> 3, h >> 3); q.imageSmoothingQuality = 'high'; q.filter = 'blur(5px) contrast(1.35) brightness(.8)'; q.drawImage(g.canvas, 0, 0, w >> 3, h >> 3); g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = bloom; g.imageSmoothingQuality = 'high'; g.drawImage(s, 0, 0, w, h); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = .3; g.drawImage(s, 0, 0, w, h); g.restore(); } // 밝은 곳이 부드럽게 번진다
   g.save(); g.globalCompositeOperation = 'soft-light'; g.fillStyle = `rgba(255,170,90,${warm * 2})`; g.fillRect(0, 0, w, h); g.restore();
   g.fillStyle = (() => { const l = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .4, w / 2, h / 2, Math.hypot(w, h) * .56); l.addColorStop(0, 'rgba(12,4,8,0)'); l.addColorStop(1, `rgba(12,4,8,${vig})`); return l; })(); g.fillRect(0, 0, w, h);
-  const d = g.getImageData(0, 0, w, h), a = d.data; for (let i = 0; i < a.length; i += 4) { const n = (Math.random() + Math.random() - 1) * grain; a[i] += n; a[i + 1] += n; a[i + 2] += n; } g.putImageData(d, 0, 0);
+g.save(); g.globalAlpha = grain / 13; g.translate(-(Math.random() * 256 | 0), -(Math.random() * 256 | 0)); g.fillStyle = g.createPattern(speckle ??= speckles(), 'repeat'); g.fillRect(0, 0, w + 256, h + 256); g.restore();
 }
 // 해에서 퍼지는 빛줄기
 function rays(g, w, h, sx, sy, col, a = .2) { const L = Math.hypot(w, h); g.save(); g.globalCompositeOperation = 'screen'; g.filter = 'blur(14px)'; for (let i = 0; i < 26; i++) { const t = i / 26 * TAU + rr(-.1, .1), d = rr(.012, .05); g.globalAlpha = a * rr(.25, 1); g.fillStyle = rad(g, sx, sy, L * rr(.45, .9), [[0, col], [1, col.replace(/[\d.]+\)$/, '0)')]]); g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(t - d) * L, sy + Math.sin(t - d) * L); g.lineTo(sx + Math.cos(t + d) * L, sy + Math.sin(t + d) * L); g.fill(); } g.restore(); }
@@ -214,7 +221,7 @@ const P = {
   },
   '07'(w = 1200, h = 1800) { // 꽃다발
     const [c, g] = mk(w, h); g.fillStyle = lin(g, 0, 0, w, h, [[0, '#6c7a4e'], [.5, '#c79a5c'], [1, '#3d3423']]); g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 70; i++) { const r = rr(30, 120); g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = rr(.08, .4); g.fillStyle = ['#ffd48a', '#ffb27a', '#e6f0a8', '#fff0cc'][i % 4]; g.filter = 'blur(3px)'; g.beginPath(); g.arc(R() * w, R() * h * .85, r, 0, TAU); g.fill(); g.restore(); }
+    for (let i = 0; i < 70; i++) { const r = rr(30, 120); g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = rr(.08, .4); soft(g, R() * w, R() * h * .85, r, 6, ['#ffd48a', '#ffb27a', '#e6f0a8', '#fff0cc'][i % 4]); g.restore(); }
     g.save(); g.filter = 'blur(2px)'; g.fillStyle = '#151728'; g.beginPath(); g.moveTo(w * .02, h); g.quadraticCurveTo(w * .12, h * .72, w * .4, h * .68); g.lineTo(w * .66, h * .68); g.quadraticCurveTo(w * .95, h * .74, w, h); g.fill(); g.restore();
     bouquet(g, w * .5, h * .47, w * .43, .04); g.fillStyle = '#b57a5b'; for (let i = 0; i < 4; i++) { g.save(); g.translate(w * .5, h * (.775 + i * .021)); g.rotate(-.12); g.fillStyle = lin(g, 0, -20, 0, 24, [[0, '#dca27f'], [1, '#8f583f']]); g.beginPath(); g.ellipse(0, 0, w * .085, h * .013, 0, 0, TAU); g.fill(); g.restore(); }
     glow(g, w * .1, h * .05, w * 1.1, 'rgba(255,205,130,1)', .75); finish(g, w, h, { vig: .5 }); return c;
@@ -251,7 +258,7 @@ const P = {
     const [c, g] = mk(w, h); g.fillStyle = lin(g, 0, 0, 0, h, [[0, '#0a0f2a'], [.6, '#2b2350'], [1, '#6a3b52']]); g.fillRect(0, 0, w, h);
     const fw = (x, y, r, hue) => { for (let i = 0; i < 100; i++) { const a = i / 100 * TAU + rr(-.03, .03), L = r * rr(.75, 1.04); g.save(); g.globalCompositeOperation = 'screen'; g.strokeStyle = lin(g, x, y, x + Math.cos(a) * L, y + Math.sin(a) * L + r * .1, [[0, `hsla(${hue},90%,85%,0)`], [.4, `hsla(${hue},95%,72%,.5)`], [1, `hsla(${hue + 15},100%,88%,1)`]]); g.lineWidth = rr(1.5, 4); g.beginPath(); g.moveTo(x + Math.cos(a) * r * .1, y + Math.sin(a) * r * .1); g.quadraticCurveTo(x + Math.cos(a) * L * .7, y + Math.sin(a) * L * .7, x + Math.cos(a) * L, y + Math.sin(a) * L + r * .1); g.stroke(); g.restore(); } glow(g, x, y, r * 1.6, `hsla(${hue},90%,65%,1)`, .5); };
     fw(w * .33, h * .22, w * .33, 38); fw(w * .75, h * .33, w * .26, 345); fw(w * .58, h * .1, w * .17, 200);
-    for (let i = 0; i < 170; i++) { g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = rr(.2, .8); g.fillStyle = ['#ffc56e', '#ff9068', '#ffe9b8', '#8fb8ff'][i % 4]; g.filter = 'blur(2px)'; g.beginPath(); g.arc(R() * w, h * rr(.6, .72), rr(4, 20), 0, TAU); g.fill(); g.restore(); }
+    for (let i = 0; i < 170; i++) { g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = rr(.2, .8); soft(g, R() * w, h * rr(.6, .72), rr(4, 20), 4, ['#ffc56e', '#ff9068', '#ffe9b8', '#8fb8ff'][i % 4]); g.restore(); }
     grass(g, w, h, h * .73, '#2a1d2c', '#07060b', 1600); const o = { W: w, Ht: h, rim: 'rgba(255,190,130,1)', gown: '#12142a' };
     person(g, w * .36, h * .96, h * .43, { ...o, la: 16, ra: 60, hair: 'long', skirt: true }); person(g, w * .63, h * .96, h * .46, { ...o, la: 62, ra: 155, hair: 'short' });
     finish(g, w, h, { vig: .4, grain: 13 }); return c;

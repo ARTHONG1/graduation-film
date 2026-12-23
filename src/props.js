@@ -11,18 +11,18 @@ function noise2(seed) {
   const n = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g); return lerp(lerp(v(i, j), v(i + 1, j), a), lerp(v(i, j + 1), v(i + 1, j + 1), a), b); };
   return { n, f: (x, y, o = 4) => { let s = 0, a = .5; for (let i = 0; i < o; i++) { s += a * n(x, y); x *= 2.03; y *= 2.03; a *= .5; } return s; } };
 }
-const cache = {}; const once = (k, f) => cache[k] ??= f();
+let cache = {}; const once = (k, f) => cache[k] ??= f(); export const forgetProps = () => { cache = {}; }; // 그래픽 장치가 멈추면 그려 둔 무늬도 사라지므로 다시 그리게 한다
 const pixels = (w, h, fn) => { const [c, g] = mk(w, h), d = g.createImageData(w, h); let i = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = fn(x, y); d.data[i++] = p[0]; d.data[i++] = p[1]; d.data[i++] = p[2]; d.data[i++] = 255; } g.putImageData(d, 0, 0); return c; };
 
 export const woodMat = () => once('wood', () => {
   const { n, f } = noise2(7), S = 1024, B = new Float32Array(S * S);
   const col = pixels(S, S, (x, y) => {
     const pl = Math.floor(x / 256), u = (x % 256) / 256, X = x / 256 + pl * 9.7, Y = y / 1024 + pl * 3.1;
-    const warp = f(X * 1.3, Y * 2.2) * 2.4, ring = Math.sin((X * 5 + warp * 3.2) * 6.283) * .5 + .5, fib = n(x * .42 + pl * 50, y * .012) * .6 + n(x * .9, y * .03 + 9) * .4, gap = Math.min(u, 1 - u) < .007 ? .22 : 1;
-    const k = (.42 + .3 * ring * f(X * 3, Y * 5) * 1.6 + .32 * fib + (n(pl * 3.3, 1.5) - .5) * .28) * gap; B[y * S + x] = k; return [clamp(k * 176, 0, 255), clamp(k * 103, 0, 255), clamp(k * 60, 0, 255)];
+    const kd = ((u - .3 - .4 * n(pl * 5.1, 2.5)) * .9) ** 2 + ((y / 1024 - .3 - .4 * n(pl * 7.7, 4.5)) * 3.4) ** 2, knot = Math.exp(-kd * 700), warp = f(X * 1.3, Y * 2.2) * 2.4 + .34 * Math.exp(-kd * 34), ring = Math.sin((X * 5 + warp * 3.2) * 6.283) * .5 + .5, fib = n(x * .42 + pl * 50, y * .012) * .6 + n(x * .9, y * .03 + 9) * .4, gap = Math.min(u, 1 - u) < .007 ? .22 : 1;
+    const k = (.42 + .3 * ring * f(X * 3, Y * 5) * 1.6 + .32 * fib + (n(pl * 3.3, 1.5) - .5) * .28) * gap * (1 - .5 * knot); B[y * S + x] = k; return [clamp(k * 176, 0, 255), clamp(k * 103, 0, 255), clamp(k * 60, 0, 255)];
   });
-  const bmp = pixels(S, S, (x, y) => { const v = B[y * S + x] * 230; return [v, v, v]; });
-  return new THREE.MeshPhysicalMaterial({ map: tex(col, { repeat: [3, 3], aniso: 16 }), bumpMap: tex(bmp, { srgb: false, repeat: [3, 3] }), bumpScale: 1.6, roughnessMap: null, roughness: .46, clearcoat: .22, clearcoatRoughness: .34 });
+  const bmp = pixels(S, S, (x, y) => { const v = B[y * S + x] * 230; return [v, 255 - v * .62, v]; }), relief = tex(bmp, { srgb: false, repeat: [3, 3] }); // 빨강은 요철, 초록은 거칠기
+  return new THREE.MeshPhysicalMaterial({ map: tex(col, { repeat: [3, 3], aniso: 16 }), bumpMap: relief, bumpScale: 1.6, roughnessMap: relief, roughness: .66, clearcoat: .22, clearcoatRoughness: .34 });
 });
 const leather = () => once('leather', () => { const r = rng(4), S = 512, pts = []; const N = 34; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) pts.push([(i + r()) / N, (j + r()) / N]); return tex(pixels(S, S, (x, y) => { const u = x / S * N, v = y / S * N, a = Math.floor(u), b = Math.floor(v); let d1 = 9, d2 = 9; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const p = pts[((b + j + N) % N) * N + (a + i + N) % N], dx = (p[0] * N % 1) + a + i - u, dy = (p[1] * N % 1) + b + j - v, d = dx * dx + dy * dy; if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; } const e = clamp((Math.sqrt(d2) - Math.sqrt(d1)) * 3.2) * 215 + 20; return [e, e, e]; }), { srgb: false, repeat: [.34, .34] }); });
 const brushed = () => once('brushed', () => { const { n } = noise2(31); return tex(pixels(512, 512, (x, y) => { const v = 150 + 70 * n(x * .02, y * 1.3) + 25 * n(x * .3, y * .9); return [v, v, v]; }), { srgb: false, repeat: [.3, .3] }); });
@@ -36,9 +36,9 @@ export const windowGobo = () => once('gobo', () => {
 });
 export function envMap(renderer) {
   const s = new THREE.Scene(); s.background = new THREE.Color(.03, .026, .03);
-  const panel = (w, h, x, y, z, c, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: 2 })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
+  const panel = (w, h, x, y, z, c, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({ side: 2, uniforms: { c: { value: new THREE.Color(c).multiplyScalar(k * 1.3) } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 v; uniform vec3 c; void main(){ vec2 e=smoothstep(vec2(0.),vec2(.2),v)*smoothstep(vec2(0.),vec2(.2),1.-v); gl_FragColor=vec4(c*(.2+.8*e.x*e.y)*(.7+.6*v.y),1.); }' })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
   for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) panel(3.1, 2.3, -9, 1 + j * 2.6, -2.5 + i * 3.5, '#ffd6a0', 11);
-  panel(9, 3, 2, 10, 2, '#fff0dc', 2.2); panel(3, 8, 10, 2, 3, '#8fb4e8', 1.7); panel(12, 5, 0, 1, 12, '#ffcfa0', .35); panel(20, 20, 0, -7, 0, '#3a2014', .6);
+  panel(9, 3, 2, 10, 2, '#fff0dc', 2.2); panel(3, 8, 10, 2, 3, '#8fb4e8', 1.7); panel(.4, 9, 6.5, 2.5, 7, '#fff2de', 5); panel(7, .35, -3, 6.5, 8, '#ffe6c4', 4); panel(12, 5, 0, 1, 12, '#ffcfa0', .35); panel(20, 20, 0, -7, 0, '#3a2014', .6);
   const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(s, .015).texture; return t;
 }
 export function sunLight(scene, { pos = [-34, 46, 16], at = [0, 0, 0], color = '#ffc98a', k = 7, angle = .52, gobo = true, size = 2048 } = {}) {
@@ -89,6 +89,13 @@ export function filmCamera(year) {
   const pupilMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true }), pupil = M(new THREE.CircleGeometry(1.32, 64), pupilMat, 0, 0, 1.45, L); pupil.castShadow = false;
   const blades = new THREE.Group(); blades.position.z = 1.55; L.add(blades); const bs = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(2.4, 0), new THREE.Vector2(2.4, 2.1), new THREE.Vector2(-.95, 2.1)]); const bm = new THREE.MeshStandardMaterial({ color: '#17171b', metalness: .85, roughness: .36, side: 2 }); for (let i = 0; i < 7; i++) { const b = new THREE.Group(); b.rotation.z = i / 7 * TAU; const m = M(new THREE.ShapeGeometry(bs), bm, 0, 0, i * .008, b); m.castShadow = false; blades.add(b); b.userData.m = m; }
   const front = dome(1.86, .42, 2.72, new THREE.MeshPhysicalMaterial({ color: '#05070c', transparent: true, opacity: .16, roughness: .02, clearcoat: 1, clearcoatRoughness: .01, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessMinimum: 200, iridescenceThicknessMaximum: 460, specularIntensity: 1, envMapIntensity: 2.6, depthWrite: false })); front.castShadow = false;
+  // 코팅한 유리알마다 창이 한 번씩 비친다. 보는 방향이 바뀌면 저마다 다른 빠르기로 미끄러진다
+  const glint = M(new THREE.CircleGeometry(1.84, 64), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `varying vec2 p; varying vec3 d; void main(){ p = position.xy/1.84; vec4 w = modelMatrix*vec4(position,1.); d = cameraPosition-w.xyz; p = mat2(modelMatrix)*p; gl_Position = projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `varying vec2 p; varying vec3 d;
+    vec3 pane(float curve, vec3 tint, float k){ vec3 r = reflect(-normalize(d), normalize(vec3(p*curve, 1.))), W = normalize(vec3(-.5,.52,.7)), A = normalize(cross(vec3(0.,1.,0.), W)), B = cross(W, A); float f = dot(r, W); if(f < .05) return vec3(0.);
+      vec2 q = vec2(dot(r,A), dot(r,B))/f, e = smoothstep(vec2(.34,.46), vec2(.3,.42), abs(q)); float bar = smoothstep(.018,.034,abs(q.x))*smoothstep(.018,.034,abs(abs(q.y)-.15)); return tint*k*e.x*e.y*(.12+.88*bar); }
+    void main(){ float R = length(p); vec3 c = pane(.62, vec3(1.,.86,.68), .85)+pane(-.5, vec3(.62,.25,1.), .5)+pane(1.25, vec3(.2,.85,.6), .42)+pane(-1.05, vec3(1.,.42,.16), .4)+pane(2.3, vec3(.35,.5,1.), .5);
+      c += mix(vec3(.32,.1,.5), vec3(.05,.3,.34), smoothstep(.55,1.,R))*pow(R,5.)*.2; gl_FragColor = vec4(c*smoothstep(1.,.93,R), 1.); }` }), 0, 0, 2.98, L); glint.castShadow = glint.receiveShadow = false; glint.renderOrder = 3;
   // 좁아지는 조리개: open 0..1
   const iris = o => blades.children.forEach(b => { b.userData.m.position.x = -.5; b.userData.m.position.y = lerp(.06, 1.5, o); });
   return { G, L, lever, button, iris, pupilMat };
@@ -102,7 +109,7 @@ export function tasselGeometry() {
   const c = new THREE.CatmullRomCurve3([[0, 2.05, 0], [2, 2.06, 1.2], [4.4, 1.85, 3.2], [4.95, 1.3, 3.6], [5, -.6, 3.65]].map(p => new THREE.Vector3(...p))), a = new THREE.TubeGeometry(c, 30, .09, 8), k = new THREE.CylinderGeometry(.42, .42, .16, 24); k.translate(0, 2.08, 0); const parts = [a, k], r = rng(3);
   for (let i = 0; i < 26; i++) { const x = (r() - .5) * .42, z = (r() - .5) * .42, t = new THREE.CylinderGeometry(.035, .035, 2.5, 5); t.rotateZ(x * .12); t.translate(5 + x, -1.7 + r() * .1, 3.65 + z); parts.push(t); } const h = new THREE.CylinderGeometry(.24, .3, .5, 16); h.translate(5, -.65, 3.65); parts.push(h); return mergeGeometries(parts);
 }
-export const capMats = () => [new THREE.MeshStandardMaterial({ color: '#15162a', roughness: .82, side: 2 }), new THREE.MeshStandardMaterial({ color: '#d79a34', roughness: .5, metalness: .25 })];
+export const capMats = () => [new THREE.MeshPhysicalMaterial({ color: '#15162a', roughness: .82, side: 2, sheen: .7, sheenRoughness: .45, sheenColor: new THREE.Color('#6a78b8') }), new THREE.MeshStandardMaterial({ color: '#d79a34', roughness: .5, metalness: .25 })];
 export function gradCap() { const G = new THREE.Group(), [a, b] = capMats(); for (const [g, m] of [[capGeometry(), a], [tasselGeometry(), b]]) { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; G.add(o); } return G; }
 export function filmCan(year) {
   const G = new THREE.Group(), [c, g] = mk(512, 256); g.fillStyle = '#e8a21c'; g.fillRect(0, 0, 512, 256); g.fillStyle = '#1b1712'; g.fillRect(0, 176, 512, 80); g.fillStyle = '#c23a22'; g.fillRect(0, 160, 512, 16); g.fillStyle = '#1b1712'; g.font = F.sans(88); g.fillText('GRAD 400', 24, 118); g.fillStyle = '#fff2d8'; g.font = F.sans(44); g.fillText(`CLASS OF ${year} · 36 EXP`, 24, 232);
@@ -112,6 +119,10 @@ export function filmCan(year) {
 export function petals(n, seed, colors = ['#ffc9d3', '#ffdfe4', '#ffb3c2']) {
   const s = new THREE.Shape(); s.moveTo(0, -.5); s.bezierCurveTo(.5, -.3, .5, .35, .12, .5); s.lineTo(0, .4); s.lineTo(-.12, .5); s.bezierCurveTo(-.5, .35, -.5, -.3, 0, -.5); const g = new THREE.ShapeGeometry(s, 6), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, P.getX(i) ** 2 * .8 + P.getY(i) ** 2 * .4); g.computeVertexNormals();
   const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: .65, side: 2 }), n), r = rng(seed), c = new THREE.Color(); for (let i = 0; i < n; i++) m.setColorAt(i, c.set(colors[r() * colors.length | 0])); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m;
+}
+// 금박 조각: 돌 때마다 번쩍인다
+export function foil(n, seed) {
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(.62, .4), new THREE.MeshStandardMaterial({ color: '#ffc65c', metalness: 1, roughness: .24, side: 2 }), n), r = rng(seed), c = new THREE.Color(); for (let i = 0; i < n; i++) m.setColorAt(i, c.set(['#ffffff', '#ffe0b0', '#ffc9a0'][r() * 3 | 0])); m.frustumCulled = false; return m;
 }
 export function dustPoints(n, box, seed, size = .35, color = '#ffd9a0', k = 2) {
   const r = rng(seed), p = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) p[i * 3 + j] = (r() - .5) * box[j]; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));

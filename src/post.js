@@ -27,11 +27,12 @@ ${HASH}
 void main(){
   vec4 c = texture2D(t, vUv); float R = ap <= 0. ? 0. : min(maxR, texture2D(tMax, vUv).r + 1.);
   if(R < 1.6){ gl_FragColor = vec4(c.rgb*weight, 1.); return; }
-  float n = taps > 99. ? taps : floor(min(taps, 5. + R*2.7)), cs = abs(c.a), tot = 1., a0 = hash(gl_FragCoord.xy + rot*91.)*6.2831, j = fract(hash(gl_FragCoord.yx + 17.) + seq*.618034); vec3 s = c.rgb;
+  float n = taps > 99. ? taps : floor(min(taps, 5. + R*2.7)), cs = abs(c.a), tot = 1., a0 = hash(gl_FragCoord.xy + rot*91.)*6.2831, j = fract(hash(gl_FragCoord.yx + 17.) + seq*.618034); vec3 s = c.rgb; vec2 off = (vUv-.5)*vec2(1.78,1.)*.62;
   for(int i=0;i<400;i++){ if(float(i) >= n) break;
     float r = sqrt((float(i)+j)/n)*R, a = a0 + float(i)*2.39996; vec4 q = texture2D(t, vUv + vec2(cos(a), sin(a))*r*px); float z = abs(q.a);
     if(q.a > c.a) z = min(z, cs*2.);
-    s += mix(s/tot, min(q.rgb, vec3(24.)), smoothstep(r-1., r+1., z)); tot += 1.;
+    float cat = 1.-smoothstep(1., 1.14, length(vec2(cos(a), sin(a))*r/max(z, 1.) + off)); // 화면 가장자리의 빛망울은 렌즈 통에 가려 레몬 모양이 된다
+    s += mix(s/tot, min(q.rgb, vec3(24.)), smoothstep(r-1., r+1., z)*cat); tot += 1.;
   }
   gl_FragColor = vec4(s/tot*weight, 1.);
 }`;
@@ -78,6 +79,7 @@ void main(){
   col += flash*vec3(4.,3.7,3.2);
   col *= 1. - vig*smoothstep(.08,.62,r2*1.25);
   float l = dot(col, vec3(.2126,.7152,.0722)); col = max(mix(vec3(l), col, sat), 0.);
+  col = mix(col, vec3(l), .3*smoothstep(1.1, 4.5, max(col.r, max(col.g, col.b)))); // 아주 밝은 빛은 필름처럼 색이 빠진다
   col = 1.-exp(-col*1.55);
   col = pow(col, vec3(1./2.2));
   col = mix(col, col*col*(3.-2.*col), .38);
@@ -107,6 +109,8 @@ export class Post {
     this.dof = m(DOF, { t: null, tMax: null, px: V(), ap: 0, maxR: 1, rot: 0, seq: 0, weight: 1, taps: 32 }, add); this.copy = m(COPY, { t: null, weight: 1 }, add);
     this.down = m(DOWN, { t: null, px: V(), first: 0 }); this.up = m(UP, { t: null, tBase: null, px: V(), mixk: .6 });
     this.final = m(FINAL, { tCol: null, tBloom: null, tHal: null, tText: null, tRay: null, rays: 0, flare: 0, sun: V(), time: 0, frame: 0, exposure: 1, bloom: 0, hal: 0, leak: 0, leakSeed: 0, burn: 0, flash: 0, fade: 1, grain: 1, dust: 1, sat: 1, warm: 1, vig: 0, ca: 1, textOn: 0, scale: 1, weave: V(), tint: new THREE.Vector3(1, 1, 1) });
+    // 후처리 셰이더는 사진을 준비하는 동안 미리 컴파일해 둔다
+    this.probe = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); r.setRenderTarget(this.probe); for (const x of [this.prep, this.ray, this.tile, this.spread, this.dof, this.copy, this.down, this.up]) { this.quad.material = x; r.compile(this.scene, this.cam); } r.setRenderTarget(null); this.quad.material = this.final; r.compile(this.scene, this.cam);
   }
   // 화면 크기마다 버퍼를 한 벌씩 두고 다시 쓴다. 미리보기와 작은 장면 그림을 오갈 때 새로 만들지 않는다
   setSize(w, h, taps, sub) {

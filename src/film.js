@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { lerp, SCENES, FPS, mk, tex, sm, F, fitFont } from './util.js';
 import { Post, DEFAULT_FX } from './post.js';
-import { envMap } from './props.js';
-import { BUILD } from './scenes.js';
+import { envMap, forgetProps } from './props.js';
+import { BUILD, forgetScenes } from './scenes.js';
 
 // 각 장면이 시작될 때의 전환 효과
 const CUT = { title: 'flash', strip: 'burn', darkroom: 'dip', cuts: 'flash', table: 'flash', line: 'leak', letter: 'leak', finale: 'burn' };
@@ -14,8 +14,11 @@ export class Film {
     this.canvas = canvas;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     r.setPixelRatio(1); r.shadowMap.enabled = true; r.shadowMap.autoUpdate = false; /* 그림자는 한 프레임에 한 번만 */ r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.NoToneMapping;
-    this.post = new Post(r); this.env = envMap(r); [this.tc, this.tg] = mk(TW, TH); this.tt = tex(this.tc); this.scenes = {}; this.off = new Set();
+    this.off = new Set(); this.setup();
   }
+  setup() { this.post = new Post(this.r); this.env = envMap(this.r); [this.tc, this.tg] = mk(TW, TH); this.tt = tex(this.tc); this.texted = null; this.scenes = {}; }
+  // 그래픽 장치가 멈췄다 돌아오면 그 안에 있던 것이 모두 비어 있다. 처음부터 다시 만든다
+  async revive(onProgress) { this.ready = false; forgetProps(); forgetScenes(); this.setup(); await this.load(this.deck, onProgress); }
   // ---- 순서: 빼기로 한 장면을 건너뛴 시간표 ----
   get active() { const a = SCENES.filter(s => !this.off.has(s.id)); let at = 0; return a.map(s => { const o = { ...s, at }; at += s.len; return o; }); }
   get duration() { return this.active.reduce((n, s) => n + s.len, 0); }
@@ -26,6 +29,7 @@ export class Film {
   async load(deck, onProgress = () => {}) {
     this.ready = false; this.deck = deck; let k = 0; const n = SCENES.length;
     for (const s of SCENES) { this.build(s.id); onProgress(++k / n * .6); await pause(); }
+    this.r.setRenderTarget(this.post.probe); for (const s of SCENES) { const o = this.scenes[s.id]; this.r.compile(o.scene, o.cam); } this.r.setRenderTarget(null); await pause(); // 셰이더를 한꺼번에 맡겨 그래픽 드라이버가 나란히 처리하게 한다
     k = 0; for (const s of SCENES) { this.frame(s, s.len / 2, s.start, { w: 480, h: 270, sub: 1, taps: 24 }); onProgress(.6 + ++k / n * .4); await pause(); } // 셰이더와 텍스처를 미리 올린다
     this.ready = true;
   }

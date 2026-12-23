@@ -22,10 +22,13 @@ header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: cente
 h1 { margin-right: auto; line-height: 0; }
 h1 canvas { height: 46px; }
 h2 { font-size: 19px; }
-.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 14px; min-height: 44px; cursor: pointer; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 14px; min-height: 44px; cursor: pointer; transition: border-color .15s, background-color .15s, transform .1s; }
+.btn:active:not(:disabled) { transform: scale(.97); }
 .btn:hover:not(:disabled) { border-color: var(--amber); }
 .btn:disabled { opacity: .4; cursor: default; }
 .main { background: var(--amber); border-color: var(--amber); color: #221303; font-weight: 700; }
+.main:hover:not(:disabled) { background: #ffbd5e; }
+.saves { display: flex; flex-wrap: wrap; gap: 8px; padding-left: 14px; margin-left: 6px; border-left: 1px solid var(--line); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 
 #stage { position: relative; background: #000; border-radius: 8px; overflow: hidden; box-shadow: 0 20px 60px #0009; aspect-ratio: 16 / 9; }
@@ -49,7 +52,7 @@ body:has(#stage.hero) { overflow: hidden; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 .enter #stage { view-transition-name: stage; }
 ::view-transition-group(stage) { animation-duration: .7s; animation-timing-function: cubic-bezier(.3, 0, .1, 1); }
-@media (prefers-reduced-motion: reduce) { #stage.lit #view { transition: none; } #stage.lit #intro p, #stage.lit #intro .row { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .btn, #reel canvas { transition: none; } .btn:active:not(:disabled) { transform: none; } #stage.lit #view { transition: none; } #stage.lit #intro p, #stage.lit #intro .row { animation: none; } }
 
 /* 멈춘 화면에서 바꿀 수 있는 자리 */
 #spots { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -73,20 +76,40 @@ body:has(#stage.hero) { overflow: hidden; }
 #wait div { width: 220px; height: 4px; background: #ffffff2b; border-radius: 2px; overflow: hidden; }
 #wait i { display: block; height: 100%; background: var(--amber); transform: scaleX(0); transform-origin: left; }
 .bar { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
-.bar input { flex: 1; min-width: 0; accent-color: var(--amber); min-height: 28px; }
+.bar input { flex: 1; min-width: 0; min-height: 28px; }
+/* 재생 바: 지나온 만큼 채워지고, 장면이 바뀌는 자리가 끊겨 보인다 */
+#seek { appearance: none; background: none; cursor: pointer; --p: 0%; --cuts: linear-gradient(#0000, #0000); }
+#seek::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--cuts), linear-gradient(90deg, var(--amber) var(--p), #4a3a2b var(--p)); }
+#seek::-moz-range-track { height: 8px; border-radius: 4px; background: var(--cuts), linear-gradient(90deg, var(--amber) var(--p), #4a3a2b var(--p)); }
+#seek::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -5px; border-radius: 50%; background: #fff3dc; box-shadow: 0 1px 6px #000a; }
+#seek::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff3dc; box-shadow: 0 1px 6px #000a; }
 .bar output { font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
 
 /* 장면이 담긴 필름 한 줄 */
 #reel { list-style: none; padding: 20px 8px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(112px, 1fr); gap: 6px; overflow-x: auto; border-radius: 6px; background: repeating-linear-gradient(90deg, #4a3a2b 0 11px, #0000 11px 22px) 8px 6px / 100% 8px no-repeat, repeating-linear-gradient(90deg, #4a3a2b 0 11px, #0000 11px 22px) 8px calc(100% - 6px) / 100% 8px no-repeat, #0b0806; }
 #reel button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; border-radius: 3px; font-size: 13px; color: var(--dim); }
-#reel canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 3px; background: #241b14; }
+#reel canvas { transition: box-shadow .15s, filter .15s; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 3px; background: #241b14; }
+#reel button:hover:not(:disabled) canvas { filter: brightness(1.15); }
+#reel i { display: block; height: 3px; margin: 4px 0 2px; border-radius: 2px; background: var(--amber); transform: scaleX(0); transform-origin: left; }
 #reel button[aria-pressed=true] { color: var(--amber); }
 #reel button[aria-pressed=true] canvas { box-shadow: 0 0 0 2px var(--amber); }
 #reel small { display: block; font-size: 12px; color: var(--dim); }
 #reel .off canvas { opacity: .2; }
 #reel .off { text-decoration: line-through; }
 #note { min-height: 24px; font-size: 14px; color: var(--dim); margin-top: 8px; }
-#note.bad { color: #ff9a80; }
+#note.bad, #safe.bad p { color: #ff9a80; }
+#acts { margin-top: 8px; }
+#safe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; color: var(--dim); }
+#safe p { flex: 1 1 260px; }
+#safe .btn { color: var(--ink); }
+#ask { margin: auto; width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 22px; }
+#ask::backdrop { background: #0b0806cc; }
+#ask dl { display: grid; gap: 12px; margin: 14px 0 20px; }
+#ask dt { font-size: 14px; color: var(--dim); }
+#ask dd { margin: 0; }
+#ask .row { justify-content: flex-end; }
+#kept { list-style: none; padding: 0; display: grid; gap: 10px; max-height: 40vh; overflow: auto; }
+#kept li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; text-shadow: 0 1px 12px #0f0805; }
 
 #panel { background: var(--panel); border-radius: 8px; padding: 18px; display: grid; gap: 18px; }
 .head { display: flex; justify-content: space-between; align-items: center; }
@@ -119,7 +142,7 @@ body:has(#stage.hero) { overflow: hidden; }
 #fields textarea, #tipText textarea { font-size: 17px; line-height: 1.6; min-height: 190px; resize: vertical; }
 #tipText textarea { min-height: 150px; }
 /* 좁은 화면에서는 고치는 동안 영상이 위에 붙어 있다 */
-@media (max-width: 980px) { .app { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 14px 32px; } .left { display: contents; } .bar, #note, #sound { margin: 0; } h1 { width: 100%; } }
+@media (max-width: 980px) { .app { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 14px 32px; } .left { display: contents; } .saves { padding-left: 0; margin-left: 0; border-left: 0; } .bar, #note, #acts, #safe, #sound { margin: 0; } h1 { width: 100%; } }
 @media (max-width: 980px) and (min-height: 600px) { #screen { position: sticky; top: 0; z-index: 4; } }
 @media (max-height: 480px) { #intro { gap: 10px; padding: 20px 28px; } #stage #sign { width: min(60%, 92vh); } #intro p { font-size: 16px; } }
 @media (max-width: 700px) { #tip { position: static; width: auto; border-radius: 0 0 8px 8px; } }
@@ -132,10 +155,7 @@ body:has(#stage.hero) { overflow: hidden; }
     <button class="btn" id="add" type="button">사진 한꺼번에 넣기</button>
     <button class="btn" id="song" type="button">내 음악 넣기</button>
     <button class="btn" id="show" type="button">발표하기</button>
-    <button class="btn main" id="mp4" type="button">MP4 저장</button>
-    <button class="btn main" id="ppt" type="button">PPT 저장</button>
-    <button class="btn" id="html" type="button">HTML 저장</button>
-    <button class="btn" id="stop" type="button" hidden>취소</button>
+    <div class="saves"><button class="btn main" id="mp4" type="button">MP4 저장</button><select class="btn" id="size" aria-label="MP4 화질"><option value="1080">1080p</option><option value="720">720p</option></select><button class="btn" id="ppt" type="button">PPT 저장</button><button class="btn" id="html" type="button">HTML 저장</button><button class="btn" id="stop" type="button" hidden>취소</button></div>
     <input type="file" id="files" accept="image/*" multiple hidden>
     <input type="file" id="one" accept="image/*" hidden>
     <input type="file" id="music" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac" hidden>
@@ -148,6 +168,7 @@ body:has(#stage.hero) { overflow: hidden; }
       <div id="intro">
         <canvas id="sign" width="1520" height="520" role="img" aria-label="졸업 필름"></canvas>
         <p id="lead">사진을 넣으면 1분짜리 졸업 영상이 됩니다. MP4와 PPT로 저장할 수 있고, 사진은 이 기기 밖으로 나가지 않아요.</p>
+        <ul id="kept" aria-label="보관한 작업" hidden></ul>
         <div class="row"><button class="btn main" id="make" type="button">내 사진으로 만들기</button><button class="btn" id="watch" type="button">예시 영상 보기</button></div>
       </div>
       <div id="wait"><p id="waitText">준비하고 있어요</p><div><i></i></div></div>
@@ -161,6 +182,7 @@ body:has(#stage.hero) { overflow: hidden; }
     <div class="bar"><button class="btn main" id="big" type="button">재생</button><input type="range" id="seek" min="0" max="67.4" step="0.04" value="0" aria-label="재생 위치"><output id="clock">0:00 / 1:07</output><button class="btn" id="full" type="button">전체 화면</button></div>
     <ul id="reel"></ul>
     <p id="note" role="status"></p>
+    <div id="acts" class="row" hidden></div>
     <section id="sound" hidden>
       <div class="head"><h2>음악 <span id="songName"></span></h2><button class="btn" id="unsong" type="button">기본 곡으로</button></div>
       <div id="mix">
@@ -170,6 +192,7 @@ body:has(#stage.hero) { overflow: hidden; }
       </div>
       <p class="hint">음악은 MP4와 HTML에 함께 저장돼요. PPT에는 들어가지 않아요.</p>
     </section>
+    <div id="safe"><p id="safeText" role="status"></p><button class="btn" id="keepOn" type="button">자동 보관 켜기</button><button class="btn" id="wipe" type="button" hidden>지금 지우기</button></div>
   </div>
   <aside id="panel">
     <div class="head"><h2 id="scene"></h2><button class="btn" id="skip" type="button"></button></div>
@@ -183,6 +206,16 @@ body:has(#stage.hero) { overflow: hidden; }
   </aside>
 </main>
 <div id="ghost" hidden></div>
+<dialog id="ask" aria-labelledby="askName">
+  <h2 id="askName">작업을 이 브라우저에 보관할까요?</h2>
+  <dl>
+    <div><dt>보관하는 것</dt><dd>넣은 사진, 쓴 글, 음악과 배치</dd></div>
+    <div><dt>보관하는 곳</dt><dd>이 컴퓨터의 이 브라우저. 인터넷으로 보내지 않아요.</dd></div>
+    <div><dt>기간</dt><dd><span id="askUntil"></span>까지 7일. 그 뒤에는 열 수 없고, 졸업 필름을 다시 열 때 지워져요.</dd></div>
+    <div><dt>주의</dt><dd>이 브라우저를 함께 쓰는 사람도 보관한 사진을 볼 수 있어요. 공용 컴퓨터에서는 켜지 마세요.</dd></div>
+  </dl>
+  <div class="row"><button class="btn" id="askNo" type="button">켜지 않기</button><button class="btn main" id="askYes" type="button">동의하고 켜기</button></div>
+</dialog>
 <!--SCRIPTS-->
 </body>
 </html>
