@@ -3,12 +3,17 @@ import { F, inked } from './glyph.js';
 
 // 96BPM · 24fps → 한 박자가 정확히 15프레임
 export const FPS = 24, BEAT = 0.625, BAR = 2.5;
-export const SCENES = [
+// 세로판(TALL)은 같은 이야기를 55초로 줄인 시간표를 쓴다. TALL은 묶을 때 정해진다(tools/bundle.mjs)
+export const FULL_W = TALL ? 1080 : 1920, FULL_H = TALL ? 1920 : 1080;
+export const SCENES = (TALL ? [
+  ['camera', '카메라', 0, 2, 1, 2.75], ['title', '타이틀', 2, 4, 1, 4.6], ['strip', '필름', 4, 6, 8, 3.2], ['darkroom', '암실', 6, 8, 2, 4.75], ['cuts', '연속 촬영', 8, 11, 12, 7.3],
+  ['table', '인화지', 11, 13, 7, 4.8], ['line', '빨랫줄', 13, 15, 8, 2.6], ['letter', '편지', 15, 18, 1, 7.2], ['finale', '학사모', 18, 22, 1, 8.8],
+] : [
   // 이름, 시작·끝 마디, 사진 칸 수, 발표할 때 머무는 순간(초)
   ['camera', '카메라', 0, 3, 1, 5.2], ['title', '타이틀', 3, 5, 1, 4.7], ['strip', '필름', 5, 8, 8, 6.2], ['darkroom', '암실', 8, 11, 2, 7.25], ['cuts', '연속 촬영', 11, 14, 12, 7.3],
   ['table', '인화지', 14, 17, 7, 7.3], ['line', '빨랫줄', 17, 19, 8, 2.6], ['letter', '편지', 19, 23, 1, 9.2], ['finale', '학사모', 23, 27, 1, 8.8],
-].map(([id, label, a, b, slots, hold]) => ({ id, label, start: a * BAR, end: b * BAR, len: (b - a) * BAR, slots, hold }));
-export const DURATION = 27 * BAR;
+]).map(([id, label, a, b, slots, hold]) => ({ id, label, start: a * BAR, end: b * BAR, len: (b - a) * BAR, slots, hold }));
+export const DURATION = (TALL ? 22 : 27) * BAR;
 
 export const TAU = Math.PI * 2;
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));

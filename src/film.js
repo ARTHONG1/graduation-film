@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { lerp, SCENES, FPS, mk, tex, sm, F, fitFont } from './util.js';
 import { Post, DEFAULT_FX } from './post.js';
 import { envMap, forgetProps } from './props.js';
-import { BUILD, forgetScenes } from './scenes.js';
+import { BUILD as WIDE_BUILD, forgetScenes as forgetWide } from './scenes.js';
+import { BUILD as TALL_BUILD, forgetScenes as forgetTall } from './scenes-tall.js';
 
 // 각 장면이 시작될 때의 전환 효과
 const CUT = { title: 'flash', strip: 'burn', darkroom: 'dip', cuts: 'flash', table: 'flash', line: 'leak', letter: 'leak', finale: 'burn' };
 const pause = () => new Promise(f => setTimeout(f));
-const TW = 1920, TH = 1080;
+const TW = TALL ? 1080 : 1920, TH = TALL ? 1920 : 1080, BUILD = TALL ? TALL_BUILD : WIDE_BUILD, forgetScenes = TALL ? forgetTall : forgetWide;
 
 export class Film {
   constructor(canvas) {
@@ -30,7 +31,7 @@ export class Film {
     this.ready = false; this.deck = deck; let k = 0; const n = SCENES.length;
     for (const s of SCENES) { this.build(s.id); onProgress(++k / n * .6); await pause(); }
     this.r.setRenderTarget(this.post.probe); for (const s of SCENES) { const o = this.scenes[s.id]; this.r.compile(o.scene, o.cam); } this.r.setRenderTarget(null); await pause(); // 셰이더를 한꺼번에 맡겨 그래픽 드라이버가 나란히 처리하게 한다
-    k = 0; for (const s of SCENES) { this.frame(s, s.len / 2, s.start, { w: 480, h: 270, sub: 1, taps: 24 }); onProgress(.6 + ++k / n * .4); await pause(); } // 셰이더와 텍스처를 미리 올린다
+    k = 0; for (const s of SCENES) { this.frame(s, s.len / 2, s.start, { w: TALL ? 270 : 480, h: TALL ? 480 : 270, sub: 1, taps: 24 }); onProgress(.6 + ++k / n * .4); await pause(); } // 셰이더와 텍스처를 미리 올린다
     this.ready = true;
   }
   async rebuild(ids) { for (const id of ids) this.build(id); }
@@ -57,7 +58,7 @@ export class Film {
   }
   // 첫 화면 뒤에서 소리 없이 이어지는 장면들
   hero(T, opt) {
-    const all = [['camera', .5, 5.4], ['line', .3, 4.6], ['strip', 1, 5.4], ['finale', .4, 4.3]], on = all.filter(x => !this.off.has(x[0])), a = on.length ? on : all; let u = T % a.reduce((n, x) => n + x[2] - x[1], 0), i = 0; while (u >= a[i][2] - a[i][1]) { u -= a[i][2] - a[i][1]; i++; }
+    const all = TALL ? [['camera', .3, 3.9], ['line', .3, 4.6], ['strip', .7, 4.8], ['finale', .3, 4.3]] : [['camera', .5, 5.4], ['line', .3, 4.6], ['strip', 1, 5.4], ['finale', .4, 4.3]], on = all.filter(x => !this.off.has(x[0])), a = on.length ? on : all; let u = T % a.reduce((n, x) => n + x[2] - x[1], 0), i = 0; while (u >= a[i][2] - a[i][1]) { u -= a[i][2] - a[i][1]; i++; }
     const [id, from, to] = a[i], s = SCENES.find(x => x.id === id), D = to - from; this.frame(s, from + u, T, opt, fx => { fx.fade = (T < 1 ? sm(0, .7, u) : lerp(.3, 1, sm(0, .6, u))) * lerp(1, .3, sm(D - .45, D, u)); fx.leak += (1 - sm(0, 1.4, u)) * .7; });
   }
   // 영상의 T초
@@ -68,7 +69,7 @@ export class Film {
   // 편집용: 앞뒤 전환 효과가 섞이지 않은 대표 화면
   still(id, opt, t) { const s = SCENES.find(x => x.id === id), u = Math.min(t ?? s.hold, s.len - 1e-4); this.frame(s, u, s.start + u, opt); }
   // 발표용: 장면을 재생하고, 가장 좋은 순간에서 살아 있는 채로 머문다
-  slide(id, t, opt) { const s = SCENES.find(x => x.id === id); const m = t - s.hold, u = m <= 0 ? t : id === 'line' ? s.hold + 2.1 * Math.sin(m * .3) : id === 'strip' ? s.hold - 2.2 * (1 - Math.cos(m * .25)) : s.hold; this.frame(s, u, 1000 + t, opt, fx => { this.cut(CUT[id], t, fx); if (id === 'finale') fx.fade = 1; }); }
+  slide(id, t, opt) { const s = SCENES.find(x => x.id === id); const m = t - s.hold, u = m <= 0 ? t : id === 'line' ? s.hold + 2.1 * Math.sin(m * .3) : id === 'strip' ? s.hold - (TALL ? 1.2 : 2.2) * (1 - Math.cos(m * .25)) : s.hold; this.frame(s, u, 1000 + t, opt, fx => { this.cut(CUT[id], t, fx); if (id === 'finale') fx.fade = 1; }); }
   // 편집용: 지금 화면에서 사진과 글자가 놓인 자리(0..1, 네 꼭짓점). 먼 것부터 차례로 담는다
   spots(id, t) {
     const s = SCENES.find(x => x.id === id), o = this.scenes[id]; if (!o) return []; const c = Math.min(t, s.len - 1e-4), v = new THREE.Vector3(), out = []; o.update(c, s.start + c, false); o.cam.updateMatrixWorld(); o.scene.updateMatrixWorld(true);

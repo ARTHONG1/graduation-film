@@ -5,7 +5,7 @@ const pids = () => execSync("ps -axo pid=,command= | grep 'Google Chrome.app/Con
 const ok = (n, v, x = '') => { if (!v) fails++; console.log(v ? '통과' : '실패!!', n, x); };
 try {
   console.log('PID', pids().filter(x => !old.includes(x)).join()); const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); p.on('pageerror', e => ok('페이지 오류 없음', false, e.message));
-  await p.goto(pathToFileURL('졸업필름.html').href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
+  await p.goto(pathToFileURL(process.env.FILE ?? '졸업필름.html').href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
   ok('이 창은 저장 창을 지원함', await p.evaluate(() => typeof showSaveFilePicker === 'function')); await p.fill('#f_name', '저장창시험'); await p.waitForTimeout(800);
   const go = async (id, n, re) => { await p.evaluate(() => { note.textContent = ''; }); await p.click(id); console.log(`기다림: ${n}`); await p.waitForFunction(id => !document.querySelector(id).disabled && note.textContent && !/저장하는 동안/.test(note.textContent), id, { timeout: 300000 }); const t = await p.evaluate(() => note.textContent); ok(n, re.test(t), t); };
   await go('#html', 'HTML 취소', /^저장을 취소했어요/); ok('취소해도 글이 남음', await p.inputValue('#f_name') === '저장창시험'); await go('#html', 'HTML 저장', /에 저장했어요/);

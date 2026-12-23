@@ -1,6 +1,6 @@
 // node tools/glyph-check.mjs [글자…] → 획 글자를 점 그림으로 보여 주고, 원래 글꼴과 크기·겹침을 비교한다
 import { launch, URL0 } from './pw.mjs'; import { execSync } from 'child_process'; import { writeFileSync } from 'fs';
-execSync('npx esbuild src/glyph.js --bundle --format=esm --outfile=.shots/glyph.bundle.js --log-level=error', { stdio: 'inherit' });
+execSync(`npx esbuild src/glyph.js --bundle --define:TALL=${!!process.env.TALL} --format=esm --outfile=.shots/glyph.bundle.js --log-level=error`, { stdio: 'inherit' });
 const b = await launch(), p = await b.newPage(); p.on('pageerror', e => console.log('ERR', e.stack)); await p.goto(URL0 + 'tools/glyph.html');
 const show = process.argv.slice(2);
 const r = await p.evaluate(async show => {

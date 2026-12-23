@@ -23,9 +23,10 @@ function impulse(ac, sec) { const b = ac.createBuffer(2, SR * sec | 0, SR); for 
 
 // D장조  G  A  F#m  Bm / G  A  D  D
 const CH = { G: [43, [59, 62, 67, 69]], A: [45, [57, 61, 64, 69]], Fs: [42, [57, 61, 64, 66]], Bm: [47, [59, 62, 66, 69]], D: [38, [57, 62, 66, 69]], Em: [40, [59, 62, 64, 67]], Asus: [45, [57, 62, 64, 69]] };
-const SONG = ['G', 'A', 'Bm', 'D', 'G', 'A', 'Fs', 'Bm', 'Em', 'G', 'Asus', 'G', 'A', 'Bm', 'G', 'A', 'D', 'Em', 'Asus', 'G', 'Fs', 'Em', 'Asus', 'G', 'A', 'D', 'D'];
+const SONG = TALL ? ['G', 'A', 'Bm', 'D', 'G', 'A', 'Em', 'Asus', 'G', 'A', 'Bm', 'G', 'A', 'Em', 'Asus', 'G', 'Em', 'Asus', 'G', 'A', 'D', 'D'] : ['G', 'A', 'Bm', 'D', 'G', 'A', 'Fs', 'Bm', 'Em', 'G', 'Asus', 'G', 'A', 'Bm', 'G', 'A', 'D', 'Em', 'Asus', 'G', 'Fs', 'Em', 'Asus', 'G', 'A', 'D', 'D'];
 // [박, 길이, 음] 두 마디 단위 주제 선율
 const TUNE = [[[0, 1.5, 78], [1.5, .5, 76], [2, 1, 74], [3, 1, 76]], [[0, 1.5, 76], [1.5, .5, 78], [2, 2, 73]], [[0, 1, 74], [1, .5, 76], [1.5, 1.5, 78], [3, 1, 81]], [[0, 2.5, 78], [3, 1, 74]]];
+const TALL_TUNE = [0, 1, 2, 3, 0, 1, 0, 2, 0, 1, 2, 3, 1, 0, 2, 3, 0, 2, 0, 1, 3, 3]; // 세로판은 마디 수가 달라 마디마다 어울리는 선율을 고른다
 
 export async function renderAudio({ synth = true } = {}) {
   const ac = new OfflineAudioContext(2, Math.ceil(DURATION * SR), SR), S = Object.fromEntries(SCENES.map(s => [s.id, s.start]));
@@ -42,36 +43,37 @@ export async function renderAudio({ synth = true } = {}) {
   if (synth) {
     const cache = {}, r = rng(42), tone1 = filt('lowpass', 5200, .4, mus), send = gain(.5, rev);
     const piano = (t, m, v) => { if (t >= DURATION) return; const vv = v * lerp(.9, 1.1, r()), dt = (r() - .5) * .012; at(t - .02, () => { const g = gain(vv, tone1), p = ac.createStereoPanner(); p.pan.value = (m - 64) / 60; p.connect(g); g.connect(send); play(cache[m] ??= pianoNote(ac, m), Math.max(0, t + dt), p); }); };
-    const full = b => (b >= 5 && b < 8) || (b >= 11 && b < 19) || (b >= 23 && b < 26), soft = b => b < 3 || (b >= 8 && b < 11) || (b >= 19 && b < 23);
+    const on = (b, ...ids) => ids.some(id => { const s = SCENES.find(x => x.id === id); return b * BAR >= s.start && b * BAR < s.end; }), full = b => b < SONG.length - 1 && on(b, 'strip', 'cuts', 'table', 'line', 'finale'), soft = b => on(b, 'camera', 'darkroom', 'letter'), late = b => b * BAR >= S.cuts;
     SONG.forEach((name, b) => {
       const t = b * BAR, [bass, v] = CH[name], F = full(b), last = b === SONG.length - 1;
       piano(t, bass, F ? .34 : .26); if (F) piano(t, bass - 12 < 28 ? bass : bass - 12, .2);
       if (last) { [50, 57, 62, 66, 74].forEach((m, i) => piano(t + i * .09, m, .2)); }
       else { const pat = F ? [0, 2, 1, 3, 2, 1, 3, 2] : [0, 1, 2, 3]; pat.forEach((k, i) => piano(t + i * BAR / pat.length, v[k], (F ? .15 : .17) * (i % 2 ? .8 : 1))); }
-      const mel = TUNE[b % 4]; if (b >= 3 && !(b >= 8 && b < 11) && !last) for (const [q, , m] of mel) { const c = v.map(x => x % 12); let n = m; if (q === 0) while (!c.includes(n % 12)) n--; piano(t + q * BEAT, n, soft(b) ? .24 : .3); if (F && b >= 11) piano(t + q * BEAT, n + 12, .1); }
+      const mel = TUNE[TALL ? TALL_TUNE[b] : b % 4]; if (!on(b, 'camera', 'darkroom') && !last) for (const [q, , m] of mel) { const c = v.map(x => x % 12); let n = m; if (q === 0) while (!c.includes(n % 12)) n--; piano(t + q * BEAT, n, soft(b) ? .24 : .3); if (F && late(b)) piano(t + q * BEAT, n + 12, .1); }
       // 스트링 패드: 살짝 어긋난 톱니파 + 저역 필터
       const lv = F ? .021 : b < 1 ? .008 : .013; at(t, () => { const pf = filt('lowpass', F ? 1900 : 900, .3, mus), ps = gain(.8, rev); pf.connect(ps); pf.frequency.setValueAtTime(F ? 1300 : 600, t); pf.frequency.linearRampToValueAtTime(F ? 2300 : 1000, t + BAR);
       for (const m of [bass + 12, ...v]) for (const [det, pan] of [[-8, -.7], [7, .7]]) { const o = ac.createOscillator(), g = gain(0, pf), p = ac.createStereoPanner(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = det + r() * 3; p.pan.value = pan; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lv, t + .7); g.gain.setValueAtTime(lv, t + BAR - .1); g.gain.linearRampToValueAtTime(0, Math.min(DURATION, t + BAR + .75)); o.connect(p).connect(g); o.start(t); o.stop(Math.min(DURATION, t + BAR + .8)); } });
       if (F) {
         for (let q = 0; q < 4; q++) { const bt = t + q * BEAT; at(bt, () => { const o = ac.createOscillator(), g = gain(0, mus); o.type = 'triangle'; o.frequency.value = hz(bass < 40 ? bass : bass - 12); g.gain.setValueAtTime(0, bt); g.gain.linearRampToValueAtTime(q % 2 ? .12 : .2, bt + .02); g.gain.exponentialRampToValueAtTime(.001, bt + BEAT * .95); o.connect(g); o.start(bt); o.stop(bt + BEAT); });
-          if (q % 2 === 0) { tone(bt, 128, 44, .5, .32, mus); burst(bt, 2400, 1, .05, .02, mus); if (b >= 11 && q === 2) tone(bt + BEAT * .5, 120, 44, .28, .24, mus); } else { burst(bt, 1900, .7, .22, .17, mus); burst(bt, 1900, .7, .12, .3, rev); tone(bt, 210, 160, .11, .12, mus, 'triangle'); }
+          if (q % 2 === 0) { tone(bt, 128, 44, .5, .32, mus); burst(bt, 2400, 1, .05, .02, mus); if (late(b) && q === 2) tone(bt + BEAT * .5, 120, 44, .28, .24, mus); } else { burst(bt, 1900, .7, .22, .17, mus); burst(bt, 1900, .7, .12, .3, rev); tone(bt, 210, 160, .11, .12, mus, 'triangle'); }
           for (let e = 0; e < 4; e++) burst(bt + e * BEAT / 4, 9000, .8, (e === 2 ? .055 : e ? .02 : .034), e === 2 ? .09 : .035, mus, 'highpass'); }
       }
     });
-    for (const b of [5, 11, 14, 23]) { burst(b * BAR, 5200, .3, .16, 2.1, mus, 'highpass'); burst(b * BAR, 5200, .3, .1, 1.4, rev, 'highpass'); }
-    for (const b of [5, 11, 23]) { const t1 = b * BAR, t0 = t1 - BAR * .9, g = gain(0, mus), f = filt('bandpass', 500, .8, g); f.frequency.setValueAtTime(400, t0); f.frequency.exponentialRampToValueAtTime(6500, t1); g.gain.setValueAtTime(.0005, t0); g.gain.exponentialRampToValueAtTime(.14, t1 - .02); g.gain.linearRampToValueAtTime(0, t1); play(N, t0, f, { dur: BAR * .9 }); }
+    for (const t of [S.strip, S.cuts, S.table, S.finale]) { burst(t, 5200, .3, .16, 2.1, mus, 'highpass'); burst(t, 5200, .3, .1, 1.4, rev, 'highpass'); }
+    for (const t1 of [S.strip, S.cuts, S.finale]) { const t0 = t1 - BAR * .9, g = gain(0, mus), f = filt('bandpass', 500, .8, g); f.frequency.setValueAtTime(400, t0); f.frequency.exponentialRampToValueAtTime(6500, t1); g.gain.setValueAtTime(.0005, t0); g.gain.exponentialRampToValueAtTime(.14, t1 - .02); g.gain.linearRampToValueAtTime(0, t1); play(N, t0, f, { dur: BAR * .9 }); }
   }
   // ---- 효과음 ----
   const shutter = (t, v = 1) => { burst(t, 3400, 1.4, .75 * v, .028); burst(t + .012, 950, 1.2, .55 * v, .05); burst(t + .062, 2500, 1.3, .6 * v, .035); burst(t + .07, 480, 1, .4 * v, .07); burst(t + .062, 2500, 1, .16 * v, .1, rev); };
   const wind = t => { for (let i = 0; i < 9; i++) burst(t + i * .058 + i * i * .0012, 2700 + i * 130, 5, .3, .02); burst(t + .66, 1500, 1.5, .42, .05); burst(t + 1.0, 1900, 2, .22, .05); };
   const thud = (t, v = 1) => { burst(t, 700, .7, .34 * v, .07, sfx, 'lowpass'); burst(t + .004, 3000, .8, .14 * v, .04); };
-  wind(3.7); shutter(S.title - .02, 1.25);
+  wind(TALL ? 1.85 : 3.7); shutter(S.title - .02, 1.25);
+  if (TALL) for (const [d, v] of [[.45, .42], [.8, .55]]) { tone(S.title + d, 105, 38, v, .45, sfx); burst(S.title + d, 900, .6, v * .5, .09, sfx, 'lowpass'); } // 제목이 찍히는 순간
   const hiss = gain(.012, sfx), hp = filt('highpass', 2600, .3, hiss); play(N, 0, hp, { loop: true }); const rc = rng(17); for (let i = 0; i < 230; i++) burst(rc() * (DURATION - 1), 1800 + rc() * 4200, 2, .02 + rc() * .05, .006);
   for (let t = S.strip; t < S.darkroom - .3; t += 1 / 12) burst(t, 1500, 2.2, .075 * Math.min(1, (S.darkroom - t) / .8), .02); // 영사기
-  const wf = filt('lowpass', 520, .8, gain(.06, sfx)); play(N, S.darkroom, wf, { loop: true, dur: S.cuts - S.darkroom - .1 }); for (let i = 0; i < 16; i++) { const t = S.darkroom + .4 + rc() * 6.2, f = 480 + rc() * 700; tone(t, f, f * 1.7, .035, .09, sfx); } burst(S.darkroom + 6.45, 2100, 2, .45, .03);
-  for (const b of [0, 1, 2, 4, 5, 6, 8, 8.5, 9, 9.5, 10]) shutter(S.cuts + b * BEAT, b ? .62 : .95); shutter(S.table - .02, .7);
-  for (const b of [0, 1, 2, 3, 4, 5, 7]) thud(S.table + b * BEAT, 1);
-  const pr = rng(8); for (let t = S.letter + .55; t < S.letter + 7.05; t += .1 + pr() * .11) { const d = .05 + pr() * .09, g = gain(0, sfx); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05 + pr() * .04, t + d * .4); g.gain.linearRampToValueAtTime(0, t + d); play(N, t, filt('bandpass', 3300 + pr() * 1800, 1.1, g), { off: pr() * 3, dur: d }); }
+  const wf = filt('lowpass', 520, .8, gain(.06, sfx)); play(N, S.darkroom, wf, { loop: true, dur: S.cuts - S.darkroom - .1 }); for (let i = 0; i < 16; i++) { const t = S.darkroom + .4 + rc() * (TALL ? 3.5 : 6.2), f = 480 + rc() * 700; tone(t, f, f * 1.7, .035, .09, sfx); } burst(S.darkroom + (TALL ? 4.05 : 6.45), 2100, 2, .45, .03);
+  for (const b of TALL ? [0, 1, 2, 2.5, 4, 5, 6, 6.5, 7, 8, 10, 10.5, 11] : [0, 1, 2, 4, 5, 6, 8, 8.5, 9, 9.5, 10]) shutter(S.cuts + b * BEAT, b ? .62 : .95); shutter(S.table - .02, .7);
+  for (const b of TALL ? [0, .75, 1.5, 2.25, 3, 3.75, 5.5] : [0, 1, 2, 3, 4, 5, 7]) thud(S.table + b * BEAT, 1);
+  const pr = rng(8); for (let t = S.letter + (TALL ? .35 : .55); t < S.letter + (TALL ? 5.5 : 7.05); t += .1 + pr() * .11) { const d = .05 + pr() * .09, g = gain(0, sfx); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05 + pr() * .04, t + d * .4); g.gain.linearRampToValueAtTime(0, t + d); play(N, t, filt('bandpass', 3300 + pr() * 1800, 1.1, g), { off: pr() * 3, dur: d }); }
   { const t = S.finale, g = gain(0, sfx), f = filt('bandpass', 700, .5, g); f.frequency.setValueAtTime(350, t); f.frequency.exponentialRampToValueAtTime(1900, t + .9); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.26, t + .35); g.gain.linearRampToValueAtTime(0, t + 1.7); play(N, t, f, { dur: 1.8 }); }
   shutter(S.finale + 4.4, .8);
 

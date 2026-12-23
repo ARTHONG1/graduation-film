@@ -5,33 +5,33 @@ import * as P from './props.js';
 import { GLSL_NOISE } from './post.js';
 
 // 화면은 가로 16:9. 화각 35도에서 거리 d의 화면 크기는 폭 1.121d, 높이 0.631d
-const V = (...a) => new THREE.Vector3(...a);
-const mixV = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
-const tall = p => p.aspect < 1.05;
+export const V = (...a) => new THREE.Vector3(...a);
+export const mixV = (a, b, k) => a.map((v, i) => lerp(v, b[i], k));
+export const tall = p => p.aspect < 1.05;
 // 물결이 모은 빛의 그물 무늬
-const CAUSTIC = `float caustic(vec2 u, float t){ vec2 p = mod(u*6.28318, 6.28318)-250., i = p; float c = 1.; for(int n=0;n<4;n++){ float T = t*(1.-3.5/float(n+1)); i = p+vec2(cos(T-i.x)+sin(T+i.y), sin(T-i.y)+cos(T+i.x)); c += 1./length(vec2(p.x/(sin(i.x+T)/.005), p.y/(cos(i.y+T)/.005))); } return clamp(pow(abs(1.17-pow(c/4., 1.4)), 8.), 0., 1.); }`;
-const SKY_VS = `varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
-function base(ctx, { fov = 35, clear = '#070405', envK = .5 } = {}) {
+export const CAUSTIC = `float caustic(vec2 u, float t){ vec2 p = mod(u*6.28318, 6.28318)-250., i = p; float c = 1.; for(int n=0;n<4;n++){ float T = t*(1.-3.5/float(n+1)); i = p+vec2(cos(T-i.x)+sin(T+i.y), sin(T-i.y)+cos(T+i.x)); c += 1./length(vec2(p.x/(sin(i.x+T)/.005), p.y/(cos(i.y+T)/.005))); } return clamp(pow(abs(1.17-pow(c/4., 1.4)), 8.), 0., 1.); }`;
+export const SKY_VS = `varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+export function base(ctx, { fov = 35, clear = '#070405', envK = .5 } = {}) {
   const scene = new THREE.Scene(); scene.userData.clear = new THREE.Color(clear); scene.environment = ctx.env; scene.environmentIntensity = envK;
-  return { scene, cam: new THREE.PerspectiveCamera(fov, 16 / 9, 1, 420) };
+  return { scene, cam: new THREE.PerspectiveCamera(fov, TALL ? 9 / 16 : 16 / 9, 1, 420) };
 }
-function look(cam, pos, at, t, amt = 1, roll = 0) {
+export function look(cam, pos, at, t, amt = 1, roll = 0) {
   const d = Math.hypot(pos[0] - at[0], pos[1] - at[1], pos[2] - at[2]) * .0042 * amt;
   cam.position.set(pos[0] + wob(t * .7, 1) * d, pos[1] + wob(t * .8, 2) * d, pos[2]); cam.up.set(0, 1, 0);
   if (Math.abs(pos[0] - at[0]) + Math.abs(pos[2] - at[2]) < Math.abs(pos[1] - at[1]) * .3) cam.up.set(0, 0, -1);
   cam.lookAt(at[0] + wob(t * .9, 3) * d, at[1] + wob(t * .6, 4) * d, at[2]); cam.rotateZ(roll + wob(t * .5, 5) * .004 * amt);
 }
-function bokeh(scene, n, seed, box, at, colors, size = [.25, .7], k = 7) {
+export function bokeh(scene, n, seed, box, at, colors, size = [.25, .7], k = 7) {
   const m = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial(), n), r = rng(seed), o = new THREE.Object3D(), c = new THREE.Color();
   for (let i = 0; i < n; i++) { o.position.set(at[0] + (r() - .5) * box[0], at[1] + (r() - .5) * box[1], at[2] + (r() - .5) * box[2]); o.scale.setScalar(lerp(size[0], size[1], r())); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(colors[r() * colors.length | 0]).multiplyScalar(k * lerp(.3, 1, r()))); }
   m.frustumCulled = false; scene.add(m); return m;
 }
-const plane = (w, h, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.receiveShadow = true; return m; };
-const photoTex = p => p.tex ??= tex(p.canvas);
-const table = (scene, y = 0) => { const w = plane(260, 260, P.woodMat()); w.rotation.x = -Math.PI / 2; w.position.y = y; scene.add(w); return w; };
-const setAll = (m, n, f) => { const o = new THREE.Object3D(); for (let i = 0; i < n; i++) { f(o, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.instanceMatrix.needsUpdate = true; };
+export const plane = (w, h, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.receiveShadow = true; return m; };
+export const photoTex = p => p.tex ??= tex(p.canvas);
+export const table = (scene, y = 0) => { const w = plane(260, 260, P.woodMat()); w.rotation.x = -Math.PI / 2; w.position.y = y; scene.add(w); return w; };
+export const setAll = (m, n, f) => { const o = new THREE.Object3D(); for (let i = 0; i < n; i++) { f(o, i); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.instanceMatrix.needsUpdate = true; };
 // 인화지 한 장. ppt 정보는 PPT로 내보낼 때 같은 자리에 사진과 글자를 따로 놓는 데 쓴다
-function print(p, w, { style = 'print', caption = '', stamp = '', W, seed = 1, curl = .5 } = {}) { const m = P.printMesh(P.printCanvas(p, { style, caption, stamp, ...(W && { W }) }), w, { seed, curl }); m.userData.ppt = { p, style, caption }; return m; }
+export function print(p, w, { style = 'print', caption = '', stamp = '', W, seed = 1, curl = .5 } = {}) { const m = P.printMesh(P.printCanvas(p, { style, caption, stamp, ...(W && { W }) }), w, { seed, curl }); m.userData.ppt = { p, style, caption }; return m; }
 // 사진을 3:2 필름 한 칸씩 나눈다. 세로 사진은 하프 카메라처럼 두 장을 한 칸에 넣는다
 function cells(ctx, n, slots) {
   const all = [...Array(slots)].map((_, i) => ctx.pick(i)), out = []; let q = 0; const put = (...ix) => { const c = ix.map(i => all[i % slots]); c.slots = ix.map(i => i % slots); out.push(c); };
@@ -41,7 +41,7 @@ const softTex = p => { const [c, g] = mk(192, 108); g.filter = 'blur(7px)'; draw
 
 // 화면에서 눌러 바꿀 수 있는 자리. m의 로컬 좌표에서 [x, y, w, h] 영역이 사진 slot번 또는 글자 key다
 const CAP = { x: 0, y: -.42, w: .92, h: .14 };
-const tag = (m, slot, key) => { const { w, h } = m.userData, o = [{ m, slot, w, h }]; if (key) o.push({ m, key, x: 0, y: CAP.y * h, w: w * CAP.w, h: h * CAP.h }); return o; };
+export const tag = (m, slot, key) => { const { w, h } = m.userData, o = [{ m, slot, w, h }]; if (key) o.push({ m, key, x: 0, y: CAP.y * h, w: w * CAP.w, h: h * CAP.h }); return o; };
 
 // 1. 창가의 필름카메라 → 셔터
 function camera(ctx) {
@@ -132,7 +132,7 @@ function darkroom(ctx) {
   };
 }
 let ripple = null; export const forgetScenes = () => { ripple = null; }; // 물결 무늬는 한 번만 만든다
-function pixelsNormal() { const S = 256, [c, g] = mk(S, S), d = g.createImageData(S, S), H = (x, y) => { let s = 0; for (const [a, b, p, k] of [[1, 2, 0, 1], [3, -1, 1, .7], [-2, 4, 2, .5], [5, 3, 4, .3], [-4, -6, 5, .22]]) s += k * Math.sin((a * x + b * y) / S * TAU + p); return s; }; for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++) { d.data[i++] = 128 + (H(x + 1, y) - H(x - 1, y)) * 480; d.data[i++] = 128 + (H(x, y + 1) - H(x, y - 1)) * 480; d.data[i++] = 255; d.data[i++] = 255; } g.putImageData(d, 0, 0); return tex(c, { srgb: false, repeat: [3.4, 2.2] }); }
+export function pixelsNormal() { const S = 256, [c, g] = mk(S, S), d = g.createImageData(S, S), H = (x, y) => { let s = 0; for (const [a, b, p, k] of [[1, 2, 0, 1], [3, -1, 1, .7], [-2, 4, 2, .5], [5, 3, 4, .3], [-4, -6, 5, .22]]) s += k * Math.sin((a * x + b * y) / S * TAU + p); return s; }; for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++) { d.data[i++] = 128 + (H(x + 1, y) - H(x - 1, y)) * 480; d.data[i++] = 128 + (H(x, y + 1) - H(x, y - 1)) * 480; d.data[i++] = 255; d.data[i++] = 255; } g.putImageData(d, 0, 0); return tex(c, { srgb: false, repeat: [3.4, 2.2] }); }
 // 5. 셔터 박자에 맞춘 연속 컷
 function cuts(ctx) {
   const { scene, cam } = base(ctx, { clear: '#0a0605' }), H = 32.2, W = 57.2, shots = []; let n = 0; const all = [...Array(12)].map((_, i) => ctx.pick(i)), ports = all.filter(tall);

@@ -1,7 +1,7 @@
 // node tools/recover-check.mjs [12|30|60] [cancel|gpu|reload|crash] → 사진 수마다 네 가지 중단 상황을 일으키고, 앞뒤로 저장한 HTML을 견준다
 import { launch } from './pw.mjs'; import { pathToFileURL } from 'url'; import { createHash } from 'crypto'; import { readFileSync, statSync } from 'fs';
 const want = process.argv.slice(2), COUNTS = [12, 30, 60].filter(n => !want.some(x => +x) || want.includes(String(n))), HOWS = ['cancel', 'gpu', 'reload', 'crash'].filter(h => !want.some(x => !+x) || want.includes(h));
-const FILE = pathToFileURL('졸업필름.html').href, sha = s => createHash('sha1').update(s).digest('hex').slice(0, 12), wait = ms => new Promise(r => setTimeout(r, ms)); let fails = 0;
+const FILE = pathToFileURL(process.env.FILE ?? '졸업필름.html').href, sha = s => createHash('sha1').update(s).digest('hex').slice(0, 12), wait = ms => new Promise(r => setTimeout(r, ms)); let fails = 0;
 const ok = (n, v, x = '') => { if (!v) fails++; console.log(v ? '  통과' : '  실패!!', n, x); };
 export const deckOf = f => { const s = readFileSync(f, 'utf8'), o = '<script id="deck" type="application/json">', a = s.indexOf(o) + o.length; return JSON.parse(s.slice(a, s.indexOf('</script>', a))); };
 // 견줄 것: 사진 수·순서·내용, 직접 지정한 자리, 기준점, 문구, 뺀 장면, 음악 파일·시작·음량
@@ -25,7 +25,7 @@ for (const N of COUNTS) for (const how of HOWS) { const b = await launch(), cdp 
   await p.click('[data-id=table]'); await p.click('#skip'); await p.click('[data-id=cuts]'); await p.click('#slots li:nth-child(3) button'); await p.click('#pool li:nth-child(5) button'); await p.click('#focus', { position: { x: 20, y: 20 } }); await p.keyboard.press('Escape');
   await p.click('[data-id=letter]'); await p.fill('#f_message', '첫째 줄\n둘째 줄 "따옴표" <b>'); await p.click('[data-id=title]'); await p.fill('#f_name', '복구시험'); const t0 = Date.now();
   if (keepOn) { await p.waitForFunction(() => /에 이 브라우저에 보관했어요/.test(safeText.textContent), null, { timeout: 60000 }); await p.waitForTimeout(2500); const e = await p.evaluate(async () => (await navigator.storage.estimate()).usage); console.log('  보관 안내:', await text(p, 'safeText'), `| 사용량 ${(e / 1e6).toFixed(1)}MB`); }
-  else ok('꺼짐 상태에서 저장된 자료 0건', await p.evaluate(async () => { const d = await new Promise((r, n) => { const q = indexedDB.open('graduation-film'); q.onsuccess = () => r(q.result); q.onerror = n; }); let n = 0; for (const s of d.objectStoreNames) n += await new Promise(r => { const q = d.transaction(s).objectStore(s).count(); q.onsuccess = () => r(q.result); }); d.close(); return n; }) === 0);
+  else ok('꺼짐 상태에서 저장된 자료 0건', await p.evaluate(async () => { const d = await new Promise((r, n) => { const q = indexedDB.open(document.getElementById('ppt') ? 'graduation-film' : 'graduation-film-tall'); q.onsuccess = () => r(q.result); q.onerror = n; }); let n = 0; for (const s of d.objectStoreNames) n += await new Promise(r => { const q = d.transaction(s).objectStore(s).count(); q.onsuccess = () => r(q.result); }); d.close(); return n; }) === 0);
   await p.waitForTimeout(1500); const before = deckOf(await html(p, `.shots/rec_a.html`)), seen = await look(p); ok(`사진 ${N}장이 들어 있음`, before.photos.length === N, `HTML ${(statSync('.shots/rec_a.html').size / 1e6).toFixed(1)}MB`); ok('시험 준비: 자리·기준점·뺀 장면·음악', before.pins.cuts?.[2] === 4 && before.photos[4].fx < .3 && before.off.includes('table') && before.music.start === 7 && before.music.vol === .55, JSON.stringify([before.pins, before.off]));
   let t1 = Date.now();
   if (how === 'cancel') {

@@ -1,6 +1,6 @@
 // node tools/ab.mjs → 한 페이지 안에서 설정을 번갈아 재서 다른 앱의 부하에 덜 흔들리게 비교하고, 기준 화면(24x64)과의 PSNR도 함께 낸다
 import { launch } from './pw.mjs'; import { execSync } from 'child_process'; import { createServer } from 'http'; import { readFile } from 'fs/promises';
-execSync(`npx esbuild src/dev.js --bundle --format=esm --outfile=.shots/dev.bundle.js --log-level=error`, { stdio: 'inherit' });
+execSync(`npx esbuild src/dev.js --bundle --define:TALL=${!!process.env.TALL} --format=esm --outfile=.shots/dev.bundle.js --log-level=error`, { stdio: 'inherit' });
 const type = { html: 'text/html', js: 'text/javascript', css: 'text/css', jpg: 'image/jpeg', woff2: 'font/woff2' };
 const srv = createServer(async (q, r) => { try { const f = '.' + decodeURIComponent(q.url.split('?')[0]), d = await readFile(f); r.setHeader('content-type', type[f.split('.').pop()] ?? 'application/octet-stream'); r.end(d); } catch { r.statusCode = 404; r.end(); } }); await new Promise(f => srv.listen(0, '127.0.0.1', f));
 const b = await launch(), p = await b.newPage(); p.on('pageerror', e => console.log('PAGEERR', e.stack)); p.on('console', m => m.type() === 'error' && console.log('ERR', m.text().slice(0, 800)));

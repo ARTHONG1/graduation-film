@@ -1,7 +1,8 @@
 import { Output, Mp4OutputFormat, BufferTarget, VideoSampleSource, VideoSample, AudioBufferSource, Quality, canEncodeVideo, canEncodeAudio } from 'mediabunny';
 import { FPS } from './util.js';
 
-export const SIZES = { 1080: { w: 1920, h: 1080, rate: 12_000_000 }, 720: { w: 1280, h: 720, rate: 6_000_000 } };
+const upright = (w, h, rate) => TALL ? { w: h, h: w, rate } : { w, h, rate }; // 세로판은 가로세로를 바꿔 저장한다
+export const SIZES = { 1080: upright(1920, 1080, 12_000_000), 720: upright(1280, 720, 6_000_000) };
 const AUDIO_Q = new Quality({ bitrate: 192_000 }), AUDIO = ['aac', 'opus'], TEST = FPS; // 본 저장 전에 24프레임을 시험한다
 
 // 위에서부터 차례로 시도한다. canvas는 그래픽 메모리의 화면을 그대로, pixels는 어느 인코더나 받는 I420 픽셀로 복사해 넘긴다
@@ -52,8 +53,8 @@ function feeder(canvas, way, w, h) {
 
 // 화면을 작게 줄여 색을 읽는다. 시험 저장한 그림이 원래 화면과 같은지 견주는 데 쓴다
 function tiny(src) { // 칸마다 모든 픽셀을 평균해 필름 입자에 흔들리지 않게 한다
-  const W = 640, H = 360, c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d', { willReadFrequently: true }), out = new Float32Array(32 * 18 * 4); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, W, H);
-  const d = g.getImageData(0, 0, W, H).data; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const k = (Math.floor(y / 20) * 32 + Math.floor(x / 20)) * 4; for (let q = 0; q < 4; q++) out[k + q] += d[i + q] / 400; }
+  const W = TALL ? 360 : 640, H = TALL ? 640 : 360, c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d', { willReadFrequently: true }), out = new Float32Array(32 * 18 * 4); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data; for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const k = (Math.floor(y / 20) * (W / 20) + Math.floor(x / 20)) * 4; for (let q = 0; q < 4; q++) out[k + q] += d[i + q] / 400; }
   return out;
 }
 async function sameLook(want, packet, config, signal) { // 오류 없이 초록·검정 화면만 만드는 인코더를 걸러 낸다

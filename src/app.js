@@ -21,7 +21,8 @@ let photos = [], pins = {}, music = null, film = null, busy = false, job = null,
 let rev = 0, saved = 0; const changed = () => { rev++; soon(); }; // 고칠 때마다 rev가 오르고, HTML로 저장된 것이 확인되면 saved가 따라간다
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10), rest = (ms = 0) => new Promise(f => setTimeout(f, ms));
 let cur = 'title', slot = -1, key = '', at = null, tipOn = false, playing = false, pos = 0, actx = null, node = null, startAt = 0, lastFrame = -1, live = null;
-let q = { w: 1280, h: 720, sub: 2, taps: 28 }; const FINE = { w: 1920, h: 1080, sub: 6, taps: 32 }; // 재생할 때와 멈췄을 때의 화질
+const px = (w, h) => TALL ? { w: h, h: w } : { w, h }, BASE = px(1280, 720), SMALL = px(320, 180), VIEW = px(1600, 900); // 화면 크기. 세로판은 가로세로를 바꾼다
+let q = { ...BASE, sub: 2, taps: 28 }; const FINE = { ...px(1920, 1080), sub: 6, taps: 32 }; // 재생할 때와 멈췄을 때의 화질
 
 const note = (s, bad = false) => { $('note').textContent = s; $('note').classList.toggle('bad', bad); };
 const wait = (s, k = 0, clear = false) => { $('wait').hidden = s === null; $('wait').classList.toggle('clear', clear); if (s !== null) { $('waitText').textContent = s; $('wait').querySelector('i').style.transform = `scaleX(${k})`; if (intro) signTo = k * .9; } };
@@ -47,6 +48,7 @@ function enter(then, glide = true) {
   if (!glide || calm || !document.startViewTransition) return go(); const h = document.documentElement; h.classList.add('enter'); document.startViewTransition(go).finished.finally(() => h.classList.remove('enter'));
 }
 $('stage').addEventListener('pointermove', e => { if (intro && e.pointerType === 'mouse') { aimAt[0] = e.clientX / innerWidth * 2 - 1; aimAt[1] = e.clientY / innerHeight * 2 - 1; } });
+$('other').hidden = !!deck.id || !location.protocol.startsWith('http'); // 저장한 HTML은 그 안의 영상만 연다
 $('intro').onclick = e => e.stopPropagation(); $('make').onclick = () => enter(); $('watch').onclick = () => enter(() => { at = null; pos = 0; $('full').onclick(); }, false);
 if (deck.text) { $('lead').textContent = [T.school, T.name].map(s => s.trim()).filter(Boolean).join(' ') || '졸업을 축하해요'; $('watch').textContent = '영상 보기'; $('make').textContent = '고치기'; $('watch').classList.add('main'); $('make').classList.remove('main'); $('watch').after($('make')); }
 
@@ -124,7 +126,7 @@ function field(k, pre) {
   return el('label', {}, el('span', { textContent: t }), i);
 }
 function reel() {
-  if (!$('reel').children.length) $('reel').append(...SCENES.map(s => { const b = el('button', { type: 'button', onclick: () => pick(s.id) }, el('canvas', { width: 320, height: 180, oncontextrestored: () => { if (film?.ready && !mending) { thumbs([s.id]); if (!playing && !intro) show(pos); } } }), el('i'), s.label, el('small', { textContent: `사진 ${s.slots}${FIELDS[s.id].length ? ` · 글 ${FIELDS[s.id].length}` : ''}` })); b.dataset.id = s.id; return el('li', {}, b); }));
+  if (!$('reel').children.length) $('reel').append(...SCENES.map(s => { const b = el('button', { type: 'button', onclick: () => pick(s.id) }, el('canvas', { width: SMALL.w, height: SMALL.h, oncontextrestored: () => { if (film?.ready && !mending) { thumbs([s.id]); if (!playing && !intro) show(pos); } } }), el('i'), s.label, el('small', { textContent: `사진 ${s.slots}${FIELDS[s.id].length ? ` · 글 ${FIELDS[s.id].length}` : ''}` })); b.dataset.id = s.id; return el('li', {}, b); }));
   for (const b of $('reel').querySelectorAll('button')) { b.setAttribute('aria-pressed', b.dataset.id === cur); b.classList.toggle('off', !!film?.off.has(b.dataset.id)); b.disabled = busy; }
   const r = $('reel'), b = r.querySelector('[aria-pressed=true]'); if (b && r.scrollWidth > r.clientWidth) r.scrollTo({ left: b.parentNode.offsetLeft - r.offsetLeft - (r.clientWidth - b.offsetWidth) / 2, behavior: calm ? 'auto' : 'smooth' }); // 좁은 화면에서도 지금 장면이 보인다
 }
@@ -135,7 +137,7 @@ function progress(t) {
   if (id !== cutsFor) { cutsFor = id; $('seek').style.setProperty('--cuts', film.active.slice(1).map(s => { const x = s.at / D * 100; return `linear-gradient(90deg, #0000 calc(${x}% - 1px), var(--bg) calc(${x}% - 1px) calc(${x}% + 1px), #0000 calc(${x}% + 1px))`; }).join() || 'linear-gradient(#0000, #0000)'); }
   const l = playing ? film.locate(t) : null; for (const b of $('reel').querySelectorAll('button')) b.querySelector('i').style.transform = `scaleX(${l?.s.id === b.dataset.id ? Math.min(1, l.t / l.s.len) : 0})`;
 }
-function thumbs(ids) { for (const id of ids) { film.still(id, { w: 320, h: 180, sub: 1, taps: 16 }); $('reel').querySelector(`[data-id=${id}] canvas`).getContext('2d').drawImage(film.canvas, 0, 0, 320, 180); } lastFrame = -1; }
+function thumbs(ids) { for (const id of ids) { film.still(id, { ...SMALL, sub: 1, taps: 16 }); $('reel').querySelector(`[data-id=${id}] canvas`).getContext('2d').drawImage(film.canvas, 0, 0, SMALL.w, SMALL.h); } lastFrame = -1; }
 function pick(id) { if (busy) return; halt(); cur = id; slot = -1; key = ''; tipOn = false; const s = film.active.find(x => x.id === id), t = scene(id).hold; at = { id, t }; if (s) pos = s.at + t; panel(); reel(); show(pos); }
 $('skip').onclick = () => { film.off.has(cur) ? film.off.delete(cur) : film.off.add(cur); changed(); halt(); stale(); pos = Math.min(pos, film.duration - .1); pick(cur); };
 
@@ -153,14 +155,22 @@ const pct = v => Math.min(1, Math.max(0, v)), here = () => { if (at) return at; 
 const svg = (t, a = {}, ...c) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); e.append(...c); return e; };
 const ICON = { photo: 'M4 6h16v12H4zM4 15l5-4 4 3 3-2 4 3', text: 'M5 19l1-4L16 5l3 3L9 18z' };
 const box = pts => { const x = pts.map(p => p[0]), y = pts.map(p => p[1]), a = Math.min(...x), b = Math.max(...x), c = Math.min(...y), d = Math.max(...y), o = { x0: pct(a), x1: pct(b), y0: pct(c), y1: pct(d) }; o.area = (o.x1 - o.x0) * (o.y1 - o.y0); o.seen = o.area / Math.max(1e-6, (b - a) * (d - c)); return o; };
+// 세로판은 사진이 겹쳐 놓인다. 가운데가 다른 사진에 덮이면 보이는 부분에서 가장 넉넉한 자리에 단추를 둔다
+const inside = (p, x, y) => { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > y !== p[j][1] > y && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) r = !r; return r; };
+const edge = (p, x, y) => Math.min(...p.map((a, i) => { const b = p[(i + 1) % p.length], ux = (b[0] - a[0]) * VIEW.w, uy = (b[1] - a[1]) * VIEW.h, px = (x - a[0]) * VIEW.w, py = (y - a[1]) * VIEW.h, t = pct((px * ux + py * uy) / (ux * ux + uy * uy || 1)); return Math.hypot(px - t * ux, py - t * uy); }));
+function open(q, over) {
+  const mx = (q.b.x0 + q.b.x1) / 2, my = (q.b.y0 + q.b.y1) / 2; if (!over.some(o => inside(o.pts, mx, my))) return [mx, my]; let best = [mx, my], far = 0;
+  for (let i = 1; i < 24; i++) for (let j = 1; j < 24; j++) { const x = q.b.x0 + (q.b.x1 - q.b.x0) * i / 24, y = q.b.y0 + (q.b.y1 - q.b.y0) * j / 24; if (!inside(q.pts, x, y) || over.some(o => inside(o.pts, x, y))) continue; const d = Math.min(x * VIEW.w, (1 - x) * VIEW.w, y * VIEW.h, (1 - y) * VIEW.h, edge(q.pts, x, y), ...over.map(o => edge(o.pts, x, y))); if (d > far) { far = d; best = [x, y]; } }
+  return best;
+}
 const picked = q => key ? q.key === key : !q.key && q.slot === slot;
 let moved = false, tipFor = '', spot = null;
 function marks() { // 멈춘 화면 위에 바꿀 수 있는 자리를 그린다
   const g = $('spots'), on = !!film?.ready && !playing && !live && !busy && !intro; spot = null; if (!on) { g.replaceChildren(); $('tip').hidden = true; return; }
-  const l = here(), k = 1600 / ($('stage').clientWidth || 1600), had = g.contains(document.activeElement) && document.activeElement.dataset.name;
-  g.replaceChildren(...film.spots(l.id, l.t).map(q => ({ ...q, b: box(q.pts) })).filter(q => q.b.seen > .12 && q.b.area > .0012).sort((a, b) => !!a.key - !!b.key).map(q => { // 글자 자리는 사진에 덮이지 않게 맨 위에 둔다
-    const name = q.key ? LABEL[q.key][0] : `사진 ${q.slot + 1}`, sel = picked(q), { x0, x1, y0, y1 } = q.b, r = 15 * k, cx = q.key ? Math.min(x1 * 1600, 1600 - r) : (x0 + x1) * 800, cy = q.key ? Math.max(y0 * 900, r) : (y0 + y1) * 450; if (sel) spot = q.b;
-    const e = svg('g', { role: 'button', tabindex: 0, class: (q.key ? 'text' : 'photo') + (sel ? ' on' : ''), 'aria-label': name + ' 바꾸기' }, svg('title'), svg('polygon', { points: q.pts.map(p => `${p[0] * 1600},${p[1] * 900}`).join(' ') }), svg('g', { class: 'badge', transform: `translate(${cx} ${cy}) scale(${k})` }, svg('circle', { r: 15 }), svg('path', { d: ICON[q.key ? 'text' : 'photo'], transform: 'translate(-9 -9) scale(.75)' })));
+  const l = here(), W = VIEW.w, H = VIEW.h, k = W / ($('stage').clientWidth || W), had = g.contains(document.activeElement) && document.activeElement.dataset.name;
+  g.replaceChildren(...film.spots(l.id, l.t).map(q => ({ ...q, b: box(q.pts) })).filter(q => q.b.seen > .12 && q.b.area > .0012).sort((a, b) => !!a.key - !!b.key).map((q, i, all) => { // 글자 자리는 사진에 덮이지 않게 맨 위에 둔다
+    const name = q.key ? LABEL[q.key][0] : `사진 ${q.slot + 1}`, sel = picked(q), { x0, x1, y0, y1 } = q.b, r = 15 * k, cx = q.key ? Math.min(x1 * W, W - r) : (x0 + x1) * W / 2, cy = q.key ? Math.max(y0 * H, r) : (y0 + y1) * H / 2; if (sel) spot = q.b; const c = TALL && !q.key ? open(q, all.slice(i + 1).filter(o => !o.key)) : 0;
+    const e = svg('g', { role: 'button', tabindex: 0, class: (q.key ? 'text' : 'photo') + (sel ? ' on' : ''), 'aria-label': name + ' 바꾸기' }, svg('title'), svg('polygon', { points: q.pts.map(p => `${p[0] * W},${p[1] * H}`).join(' ') }), svg('g', { class: 'badge', transform: `translate(${c ? c[0] * W : cx} ${c ? c[1] * H : cy}) scale(${k})` }, svg('circle', { r: 15 }), svg('path', { d: ICON[q.key ? 'text' : 'photo'], transform: 'translate(-9 -9) scale(.75)' })));
     e.firstChild.textContent = name + ' 바꾸기'; e.dataset.name = q.key || q.slot; if (q.key) e.dataset.key = q.key; else e.dataset.slot = q.slot;
     e.onclick = ev => { ev.stopPropagation(); if (!moved) select(q.key ? { key: q.key } : { slot: q.slot }); }; e.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); e.onclick(ev); } };
     if (!q.key) e.onpointerdown = ev => grab(ev, q.slot);
@@ -184,7 +194,7 @@ function tip() {
   if (id !== tipFor) { tipFor = id; $('tipName').textContent = key ? '글 바꾸기' : `사진 ${slot + 1} 바꾸기`; $('tipPhoto').hidden = !!key; $('tipText').replaceChildren(...(key ? [field(key, 't_')] : [])); }
   if (!key) { const p = lists[cur][slot], x = $('pool').scrollLeft; $('pool').replaceChildren(...photos.map((o, i) => { const b = el('button', { type: 'button', onclick: () => choose(o) }); b.style.backgroundImage = `url(${o.thumb})`; b.setAttribute('aria-label', `넣어 둔 사진 ${i + 1}`); b.setAttribute('aria-pressed', o === p); return el('li', {}, b); })); $('pool').scrollLeft = x; }
   const W = $('stage').clientWidth, H = $('stage').clientHeight, w = t.offsetWidth, h = t.offsetHeight, s = spot ?? { x0: .5, x1: .5, y0: .9, y1: .9 }, L = s.x0 * W, Rt = s.x1 * W, U = s.y0 * H, D = s.y1 * H, fx = Math.max(8, Math.min(W - w - 8, (L + Rt - w) / 2)), fy = Math.max(8, Math.min(H - h - 8, (U + D - h) / 2));
-  const [x, y] = D + 12 + h < H ? [fx, D + 12] : U - 12 - h > 0 ? [fx, U - 12 - h] : Rt + 12 + w < W ? [Rt + 12, fy] : L - 12 - w > 0 ? [L - 12 - w, fy] : [fx, Math.max(H - h - 8, Math.min(H + 8, innerHeight - $('stage').getBoundingClientRect().top - h - 8))]; t.style.left = x + 'px'; t.style.top = y + 'px';
+  const [x, y] = TALL && innerWidth > 980 ? [W + 12, fy] : D + 12 + h < H ? [fx, D + 12] : U - 12 - h > 0 ? [fx, U - 12 - h] : Rt + 12 + w < W ? [Rt + 12, fy] : L - 12 - w > 0 ? [L - 12 - w, fy] : [fx, Math.max(H - h - 8, Math.min(H + 8, innerHeight - $('stage').getBoundingClientRect().top - h - 8))]; t.style.left = x + 'px'; t.style.top = y + 'px';
 }
 $('tipClose').onclick = close; new ResizeObserver(() => marks()).observe($('stage'));
 
@@ -214,11 +224,11 @@ let fine = 0;
 function show(t) { // 재생 중에는 영상 그대로, 멈추면 전환 효과를 뺀 화면을 먼저 보여 주고 곧 저장 화질로 다시 그린다
   const D = film.duration; clearTimeout(fine);
   if (playing) { const f = Math.floor(t * FPS + 1e-4); if (f !== lastFrame) { film.render(f / FPS, q); lastFrame = f; } }
-  else { const l = here(); film.still(l.id, q, l.t); lastFrame = -1; if (q.w === 1280 && q.sub > 1) fine = setTimeout(() => { if (!playing && !live && !busy) film.still(l.id, FINE, l.t); }, 160); }
+  else { const l = here(); film.still(l.id, q, l.t); lastFrame = -1; if (q.w === BASE.w && q.sub > 1) fine = setTimeout(() => { if (!playing && !live && !busy) film.still(l.id, FINE, l.t); }, 160); }
   $('seek').max = D - .05; $('seek').value = t; progress(t); $('clock').textContent = `${mmss(t)} / ${mmss(D)}`; if (playing && music) { const M = music.buffer.duration, h = Math.max(1, M - music.start - 1); $('head').style.left = (music.start + t % h) / M * 100 + '%'; } if (!playing) marks();
 }
 // 느린 기기에서는 미리보기 화질만 낮춘다
-let slow = 0, prev = 0; function pace() { const now = performance.now(); slow = now - prev > 58 && now - prev < 1000 ? slow + 1 : Math.max(0, slow - .25); prev = now; if (slow > 12) { slow = 0; q = q.sub > 1 ? { ...q, sub: 1 } : q.w > 960 ? { ...q, w: 960, h: 540 } : q.taps > 16 ? { ...q, taps: 16 } : q.w > 640 ? { ...q, w: 640, h: 360 } : q; } }
+let slow = 0, prev = 0; function pace() { const now = performance.now(); slow = now - prev > 58 && now - prev < 1000 ? slow + 1 : Math.max(0, slow - .25); prev = now; if (slow > 12) { slow = 0; q = q.sub > 1 ? { ...q, sub: 1 } : q.w * q.h > 960 * 540 ? { ...q, ...px(960, 540) } : q.taps > 16 ? { ...q, taps: 16 } : q.w * q.h > 640 * 360 ? { ...q, ...px(640, 360) } : q; } }
 let starting = false;
 async function play() {
   if (busy || playing || starting || !film?.ready) return; starting = true;
@@ -256,7 +266,7 @@ addEventListener('keydown', e => {
 }, true);
 
 // ---------- 저장 ----------
-function lock(on) { busy = on; for (const id of ['add', 'song', 'unsong', 'show', 'mp4', 'size', 'ppt', 'html', 'seek', 'big', 'full', 'from', 'vol', 'sfx']) $(id).disabled = on && !(id === 'html' && stuck && !job); panel(); reel(); marks(); }
+function lock(on) { busy = on; for (const id of ['add', 'song', 'unsong', 'show', 'mp4', 'size', ...(TALL ? [] : ['ppt']), 'html', 'seek', 'big', 'full', 'from', 'vol', 'sfx']) $(id).disabled = on && !(id === 'html' && stuck && !job); panel(); reel(); marks(); }
 // 저장이 안 된 까닭에 맞춰 바로 해 볼 수 있는 일을 알려 준다. 편집한 내용은 저장과 상관없이 그대로다
 function whyNot(e) {
   const small = $('size').value === '720', less = small ? '' : 'MP4 화질을 720p로 바꿔 다시 저장해 보세요. ', keep = ' 편집한 내용은 그대로 있어요.';
@@ -270,7 +280,7 @@ function whyNot(e) {
 // 저장 창이 있는 브라우저에서는 위치를 고르고 끝까지 쓴 것을 확인한다. 없으면 다운로드를 요청할 뿐 결과는 알 수 없다
 const KIND = { mp4: ['MP4 영상', 'video/mp4'], pptx: ['PowerPoint 문서', 'application/vnd.openxmlformats-officedocument.presentationml.presentation'], html: ['HTML 파일', 'text/html'] }, SAME = ' 편집한 내용은 그대로 있어요.';
 const offer = (...list) => { if (stuck) list.push(...(list.length ? [] : [['HTML 저장', () => $('html').onclick()]]), ['이번만 보관하고 새로고침', onceMore]); $('acts').hidden = !list.length; $('acts').replaceChildren(...list.map(([textContent, onclick], i) => el('button', { type: 'button', className: i ? 'btn' : 'btn main', textContent, onclick }))); };
-const fileName = ext => `졸업필름${T.name.trim() ? '_' + T.name.trim().replace(/[\\/:*?"<>|]/g, '') : ''}.${ext}`;
+const fileName = ext => `졸업필름${TALL ? '_세로' : ''}${T.name.trim() ? '_' + T.name.trim().replace(/[\\/:*?"<>|]/g, '') : ''}.${ext}`;
 async function place(ext) { // 고른 위치, 고르지 않았으면 false, 저장 창을 쓸 수 없으면 null
   if (typeof showSaveFilePicker !== 'function') return null;
   try { return await showSaveFilePicker({ id: 'graduation-film', suggestedName: fileName(ext), types: [{ description: KIND[ext][0], accept: { [KIND[ext][1]]: ['.' + ext] } }] }); } catch (e) { if (e.name === 'AbortError') return false; console.warn('저장 창을 쓸 수 없음', e); return null; }
@@ -309,7 +319,7 @@ $('mp4').onclick = () => saving('mp4', async (signal, onProgress, onStatus) => {
   onStatus('음악을 연주하고 있어요'); const a = await sound(), { blob, codec, way, tried } = await exportMp4(film, a, { signal, onProgress, onStatus, height: +$('size').value }); document.documentElement.dataset.mp4 = JSON.stringify({ way, codec, tried });
   odd = codec === 'avc/aac' ? '' : ' 이 기기에서는 다른 형식으로 저장해서 일부 재생 프로그램에서 열리지 않을 수 있어요. 나눠 주기 전에 재생할 컴퓨터에서 먼저 열어 보세요.'; return blob;
 });
-$('ppt').onclick = () => saving('pptx', (signal, onProgress) => exportPptx(film, { signal, onProgress, title: `${T.name} 졸업 필름` }));
+if (!TALL) $('ppt').onclick = () => saving('pptx', (signal, onProgress) => exportPptx(film, { signal, onProgress, title: `${T.name} 졸업 필름` }));
 // 지금 작업의 글과 배치. 사진과 음악 내용은 key로 따로 찾는다
 function snap() {
   const idx = p => photos.indexOf(p); return { text: { ...T }, off: [...film?.off ?? []], music: music && (({ name, start, vol, sfx, key }) => ({ name, start, vol, sfx, key }))(music), pins: Object.fromEntries(Object.entries(pins).map(([k, o]) => [k, Object.fromEntries(Object.entries(o).map(([i, p]) => [i, idx(p)]))])), photos: photos.map(p => ({ ...(p.code ? { code: p.code } : { key: p.key }), fx: p.fx, fy: p.fy, mine: p.mine, solo: p.solo })) };

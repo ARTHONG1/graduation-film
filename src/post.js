@@ -27,7 +27,7 @@ ${HASH}
 void main(){
   vec4 c = texture2D(t, vUv); float R = ap <= 0. ? 0. : min(maxR, texture2D(tMax, vUv).r + 1.);
   if(R < 1.6){ gl_FragColor = vec4(c.rgb*weight, 1.); return; }
-  float n = taps > 99. ? taps : floor(min(taps, 5. + R*2.7)), cs = abs(c.a), tot = 1., a0 = hash(gl_FragCoord.xy + rot*91.)*6.2831, j = fract(hash(gl_FragCoord.yx + 17.) + seq*.618034); vec3 s = c.rgb; vec2 off = (vUv-.5)*vec2(1.78,1.)*.62;
+  float n = taps > 99. ? taps : floor(min(taps, 5. + R*2.7)), cs = abs(c.a), tot = 1., a0 = hash(gl_FragCoord.xy + rot*91.)*6.2831, j = fract(hash(gl_FragCoord.yx + 17.) + seq*.618034); vec3 s = c.rgb; vec2 off = (vUv-.5)*${TALL ? 'vec2(1.,1.78)' : 'vec2(1.78,1.)'}*.62;
   for(int i=0;i<400;i++){ if(float(i) >= n) break;
     float r = sqrt((float(i)+j)/n)*R, a = a0 + float(i)*2.39996; vec4 q = texture2D(t, vUv + vec2(cos(a), sin(a))*r*px); float z = abs(q.a);
     if(q.a > c.a) z = min(z, cs*2.);
@@ -56,7 +56,7 @@ void main(){ vec2 d = (sun-vUv)*.94/44., p = vUv + d*hash(gl_FragCoord.xy+seed);
 const FINAL = `varying vec2 vUv; uniform sampler2D tCol, tBloom, tHal, tText, tRay;
 uniform float time, frame, exposure, bloom, hal, leak, leakSeed, burn, flash, fade, grain, dust, sat, warm, vig, ca, textOn, scale, rays, flare; uniform vec2 weave, sun; uniform vec3 tint;
 ${HASH}
-float speck(vec2 p, float s){ float r = 0.; for(int i=0;i<4;i++){ float k = float(i)+s*7.13; vec2 c = vec2(hash(vec2(k,1.3))*1.78, hash(vec2(k,4.7))); float on = step(.55, hash(vec2(k,9.1))); vec2 d = p-c; float a = hash(vec2(k,2.2))*6.28;
+float speck(vec2 p, float s){ float r = 0.; for(int i=0;i<4;i++){ float k = float(i)+s*7.13; vec2 c = ${TALL ? 'vec2(hash(vec2(k,1.3)), hash(vec2(k,4.7))*1.78)' : 'vec2(hash(vec2(k,1.3))*1.78, hash(vec2(k,4.7)))'}; float on = step(.55, hash(vec2(k,9.1))); vec2 d = p-c; float a = hash(vec2(k,2.2))*6.28;
   d = mat2(cos(a),-sin(a),sin(a),cos(a))*d; d.y += sin(d.x*40.+k)*.004; float L = hash(vec2(k,3.3)); float sz = .0008+.002*hash(vec2(k,5.5));
   r += on*(1.-smoothstep(sz*.5, sz, length(d*vec2(L>.75?.09:.8,1.)))); } return r; }
 void main(){
@@ -67,11 +67,11 @@ void main(){
   vec3 b = texture2D(tBloom, uv).rgb, h = texture2D(tHal, uv).rgb;
   col += (b*bloom + vec3(1.,.27,.07)*dot(h, vec3(.5,.35,.15))*hal)*veil;
   if(rays > .001) col += texture2D(tRay, uv).rgb*rays*veil;
-  if(flare > .001){ float on = smoothstep(.8, 3.5, dot(texture2D(tHal, sun).rgb, vec3(.333)))*flare; vec2 as = vec2(1.78,1.);
+  if(flare > .001){ float on = smoothstep(.8, 3.5, dot(texture2D(tHal, sun).rgb, vec3(.333)))*flare; vec2 as = ${TALL ? 'vec2(1.,1.78)' : 'vec2(1.78,1.)'};
     for(int i=0;i<5;i++){ float k = float(i), R = .022+.06*hash(vec2(k,7.3)), e = length((uv-mix(sun, 1.-sun, .42+k*.24))*as)/R; col += on*.07*(1.-smoothstep(.86,1.,e))*(.3+.7*e*e)*mix(vec3(1.,.5,.2), vec3(.45,.75,1.), hash(vec2(k,2.9))); }
     col += on*vec3(1.,.62,.3)*.4*exp(-abs(uv.y-sun.y)*150.)*exp(-abs(uv.x-sun.x)*3.2); }
   col *= exposure*tint;
-  vec2 q = vec2(vUv.x*1.78, vUv.y);
+  vec2 q = ${TALL ? 'vec2(vUv.x, vUv.y*1.78)' : 'vec2(vUv.x*1.78, vUv.y)'};
   if(leak > .001){ float n = fbm(q*1.3+vec2(time*.35+leakSeed*9., leakSeed*5.-time*.2)), e = smoothstep(.75, 0., abs(vUv.x-(leakSeed<.5?-.05:1.05))*1.45+.35*n-.1);
     float n2 = fbm(q*.9-vec2(time*.25, leakSeed*3.)); col += leak*(vec3(1.5,.42,.08)*e*e*1.5 + vec3(1.2,.75,.3)*pow(e,5.)*2. + vec3(.9,.12,.12)*smoothstep(.55,.9,n2)*.5); }
   if(burn > .001){ float n = fbm(q*2.6+leakSeed*20.) + .35*(1.-vUv.y); float k = smoothstep(1.25-burn*1.6, 1.05-burn*1.6+.0, 1.-n); k = clamp(k,0.,1.); float ed = smoothstep(1.55-burn*1.6, .85-burn*1.6, 1.-n);
@@ -131,7 +131,7 @@ export class Post {
     // 서브프레임마다 픽셀 안에서 자리를 조금씩 옮겨 그려 계단 현상을 없앤다
     const r = this.r, e = cam.projectionMatrix.elements, x0 = e[8], y0 = e[9], persp = cam.isPerspectiveCamera; if (n > 1 && persp) { e[8] += ((k * .754878 + .5) % 1 - .5) * 2 / this.w; e[9] += ((k * .56984 + .5) % 1 - .5) * 2 / this.h; }
     r.setRenderTarget(this.rt); r.setClearColor(scene.userData.clear ?? 0, 1); r.clear(); r.render(scene, cam); e[8] = x0; e[9] = y0;
-    const ap = persp ? fx.ap : 0, maxR = this.h * .021, P = this.prep.uniforms, u = this.dof.uniforms, ac = r.autoClear;
+    const ap = persp ? fx.ap : 0, maxR = (TALL ? this.w : this.h) * .021, P = this.prep.uniforms, u = this.dof.uniforms, ac = r.autoClear;
     if (!(ap > 0)) { const c = this.copy.uniforms; c.t.value = this.rt.texture; c.weight.value = 1 / n; r.autoClear = false; this.pass(this.copy, this.acc); r.autoClear = ac; return; }
     P.tCol.value = this.rt.texture; P.tDepth.value = this.rt.depthTexture; P.near.value = cam.near; P.far.value = cam.far; P.focus.value = fx.focus; P.ap.value = ap; P.maxR.value = maxR; P.ao.value = fx.ao; P.seed.value = k + fx.frame % 61; P.px.value.set(1 / this.w, 1 / this.h); { const y = Math.tan(cam.fov * Math.PI / 360); P.view.value.set(y * cam.aspect, y); } this.pass(this.prep, this.pk);
     const a = this.tile.uniforms, b = this.spread.uniforms; a.t.value = this.pk.texture; a.px.value.set(1 / this.w, 1 / this.h); this.pass(this.tile, this.t1); b.t.value = this.t1.texture; b.px.value.set(1 / this.t1.width, 1 / this.t1.height); this.pass(this.spread, this.t2);
@@ -146,7 +146,7 @@ export class Post {
     if (sun) { f.sun.value.set(...sun); const y = this.ray.uniforms; y.t.value = this.d[1].texture; y.sun.value.set(...sun); y.seed.value = fx.frame % 61; this.pass(this.ray, this.ry); f.tRay.value = this.ry.texture; }
     f.tCol.value = this.acc.texture; f.tBloom.value = this.u[0].texture; f.tHal.value = this.u[2].texture; f.tText.value = textTex; f.textOn.value = textOn ? 1 : 0;
     for (const k of ['time', 'frame', 'exposure', 'bloom', 'hal', 'leak', 'leakSeed', 'burn', 'flash', 'fade', 'grain', 'dust', 'sat', 'warm', 'vig', 'ca']) f[k].value = fx[k];
-    f.tint.value.set(...fx.tint); f.scale.value = this.h / 1080; const n = Math.floor(fx.frame), R = s => { const q = Math.sin(n * s) * 43758.5453; return q - Math.floor(q) - .5; };
+    f.tint.value.set(...fx.tint); f.scale.value = (TALL ? this.w : this.h) / 1080; const n = Math.floor(fx.frame), R = s => { const q = Math.sin(n * s) * 43758.5453; return q - Math.floor(q) - .5; };
     f.weave.value.set((R(12.98) * .0009 + Math.sin(fx.time * 2.1) * .0007) * fx.weave, (R(78.23) * .0011 + Math.sin(fx.time * 1.3) * .0005) * fx.weave);
     this.pass(this.final, null);
   }

@@ -1,13 +1,13 @@
 // node tools/keep-check.mjs [상황…] → 저장 창·다운로드 안내, 자동 보관의 동의·삭제·만료, 그래픽이 돌아오지 않는 경우를 점검한다
 import { launch } from './pw.mjs'; import { pathToFileURL } from 'url'; import { statSync } from 'fs';
-const want = process.argv.slice(2), FILE = pathToFileURL('졸업필름.html').href, b = await launch(); let fails = 0;
+const want = process.argv.slice(2), FILE = pathToFileURL(process.env.FILE ?? '졸업필름.html').href, b = await launch(); let fails = 0;
 const ok = (n, v, x = '') => { if (!v) fails++; console.log(v ? '  통과' : '  실패!!', n, x); };
 // 저장 창 흉내. __pick: ok | cancel | quota | denied | short | once(한 번 실패하고 다음은 성공)
 const PICK = () => { window.__pick = 'ok'; window.__files = {}; window.__order = []; window.showSaveFilePicker = async o => {
   __order.push('pick'); const m = __pick; if (m === 'cancel') throw new DOMException('The user aborted a request.', 'AbortError'); if (m === 'once') __pick = 'ok'; const name = o.suggestedName, f = { data: new Blob([]), removed: false }; __files[name] = f; let tmp = null;
   return { name, getFile: async () => ({ size: m === 'short' ? f.data.size - 1 : f.data.size }), remove: async () => { f.removed = true; }, createWritable: async () => { if (m === 'denied') throw new DOMException('x', 'NotAllowedError'); return { write: async d => { if (m === 'quota' || m === 'once') throw new DOMException('x', 'QuotaExceededError'); tmp = d; await new Promise(r => setTimeout(r, 300)); }, close: async () => { f.data = tmp; }, abort: async () => {} }; } };
 }; };
-const COUNT = async () => { const d = await new Promise((r, n) => { const q = indexedDB.open('graduation-film'); q.onsuccess = () => r(q.result); q.onerror = n; }), o = {}; for (const s of d.objectStoreNames) o[s] = await new Promise(r => { const q = d.transaction(s).objectStore(s).count(); q.onsuccess = () => r(q.result); }); d.close(); return o; };
+const COUNT = async () => { const d = await new Promise((r, n) => { const q = indexedDB.open(document.getElementById('ppt') ? 'graduation-film' : 'graduation-film-tall'); q.onsuccess = () => r(q.result); q.onerror = n; }), o = {}; for (const s of d.objectStoreNames) o[s] = await new Promise(r => { const q = d.transaction(s).objectStore(s).count(); q.onsuccess = () => r(q.result); }); d.close(); return o; };
 const total = async p => Object.values(await p.evaluate(COUNT)).reduce((a, v) => a + v, 0);
 const ready = p => p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }), inn = p => p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
 const T = (p, id) => p.evaluate(id => document.getElementById(id).textContent, id), says = (p, id, re, ms = 60000) => p.waitForFunction(([id, s]) => new RegExp(s).test(document.getElementById(id).textContent), [id, re.source], { timeout: ms });
@@ -25,7 +25,7 @@ const CASES = {
     for (const [m, re] of [['quota', /공간이 부족/], ['denied', /다른 폴더/], ['short', /파일 크기가 달라요/]]) { await p.evaluate(m => { __pick = m; }, m); await p.click('#html'); await says(p, 'note', /저장하지 못했어요/); const n = await T(p, 'note'); ok(`쓰기 실패(${m}): 이유와 다시 저장`, re.test(n) && /다시 저장/.test(await T(p, 'acts')) && await left(), n); if (m !== 'short') ok(`쓰기 실패(${m}): 빈 파일을 치움`, await p.evaluate(() => Object.values(__files).at(-1).removed)); }
     await p.evaluate(() => { __pick = 'ok'; }); await p.click('#acts button'); await says(p, 'note', /에 저장했어요/); ok('다시 저장: 성공 안내와 표시 해제', !await left() && await p.evaluate(() => acts.hidden), await T(p, 'note')); await p.fill('#f_name', '또고침'); ok('다시 고치면 표시가 켜짐', await left());
     for (const id of ['camera', 'strip', 'darkroom', 'cuts', 'table', 'line', 'letter', 'finale']) { await p.click(`[data-id=${id}]`); await p.click('#skip'); } await p.selectOption('#size', '720'); await p.evaluate(() => { __pick = 'once'; __order.length = 0; }); await p.click('#mp4'); await says(p, 'note', /저장하지 못했어요/, 120000); const t = Date.now(); await p.click('#acts button'); await says(p, 'note', /에 저장했어요/, 5000); ok('MP4 쓰기 실패 뒤 다시 저장은 영상을 새로 만들지 않음', Date.now() - t < 3000, `${Date.now() - t}ms ${await T(p, 'note')}`); ok('MP4 저장은 HTML 저장 표시를 풀지 않음', await left());
-    await p.click('#ppt'); await says(p, 'note', /pptx에 저장했어요/, 120000); ok('PPT 저장', true, await T(p, 'note')); await c.close();
+    if (await p.$('#ppt')) { await p.click('#ppt'); await says(p, 'note', /pptx에 저장했어요/, 120000); ok('PPT 저장', true, await T(p, 'note')); } await c.close();
   },
   async download() {
     const c = await ctxOf(() => { delete window.showSaveFilePicker; }), p = await open(c), left = () => p.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }); await p.fill('#f_name', '받기시험');

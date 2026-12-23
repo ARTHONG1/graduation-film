@@ -1,6 +1,6 @@
 // node tools/blocked-check.mjs → 그래픽이 거듭 멈춰 크롬이 3D를 막은 뒤에도, 이번만 보관한 60장이 브라우저를 다시 열면 살아나는지 본다
 import { persist } from './pw.mjs'; import { pathToFileURL } from 'url'; import { mkdtempSync, rmSync } from 'fs'; import { tmpdir } from 'os'; import { join } from 'path';
-const FILE = pathToFileURL('졸업필름.html').href, dir = mkdtempSync(join(tmpdir(), 'film-')); let fails = 0; const ok = (n, v, x = '') => { if (!v) fails++; console.log(v ? '통과' : '실패!!', n, x); };
+const FILE = pathToFileURL(process.env.FILE ?? '졸업필름.html').href, dir = mkdtempSync(join(tmpdir(), 'film-')); let fails = 0; const ok = (n, v, x = '') => { if (!v) fails++; console.log(v ? '통과' : '실패!!', n, x); };
 const ready = p => p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 120000 }), T = (p, id) => p.evaluate(id => document.getElementById(id).textContent, id), inn = p => p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
 let c = await persist(dir), p = c.pages()[0]; p.on('dialog', d => d.accept()); await p.goto(FILE); await ready(p); await p.click('#make'); await inn(p); const cdp = await c.browser()?.newBrowserCDPSession() ?? await c.newCDPSession(p);
 await p.setInputFiles('#files', Array.from({ length: 60 }, (_, i) => `.shots/num/${String(i + 1).padStart(2, '0')}.jpg`)); await p.waitForFunction(() => note.textContent.includes('사진 60장을'), null, { timeout: 120000 }); await p.fill('#f_name', '막힘시험'); await p.waitForTimeout(1500);

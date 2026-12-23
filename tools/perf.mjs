@@ -1,7 +1,7 @@
 // node tools/perf.mjs → 장면별 만들기·첫 그리기·한 프레임 시간(ms)을 잰다. 앞뒤를 같은 조건에서 비교하는 용도
 import { launch } from './pw.mjs'; import { execSync } from 'child_process'; import { createServer } from 'http'; import { readFile } from 'fs/promises';
 const src = process.env.SRC ?? 'src';
-execSync(`npx esbuild ${src}/dev.js --bundle --format=esm --outfile=.shots/dev.bundle.js --log-level=error`, { stdio: 'inherit' });
+execSync(`npx esbuild ${src}/dev.js --bundle --define:TALL=${!!process.env.TALL} --format=esm --outfile=.shots/dev.bundle.js --log-level=error`, { stdio: 'inherit' });
 const type = { html: 'text/html', js: 'text/javascript', css: 'text/css', jpg: 'image/jpeg', woff2: 'font/woff2' };
 const srv = createServer(async (q, r) => { try { const f = '.' + decodeURIComponent(q.url.split('?')[0]), d = await readFile(f); r.setHeader('content-type', type[f.split('.').pop()] ?? 'application/octet-stream'); r.end(d); } catch { r.statusCode = 404; r.end(); } }); await new Promise(f => srv.listen(0, '127.0.0.1', f));
 const b = await launch(), p = await b.newPage(); p.on('pageerror', e => console.log('PAGEERR', e.stack)); p.on('console', m => m.type() === 'error' && console.log('ERR', m.text().slice(0, 800)));

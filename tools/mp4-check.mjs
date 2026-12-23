@@ -28,15 +28,16 @@ const FAULT = mode => {
     }
   };
 };
+const PAGE = process.env.FILE ?? '졸업필름.html', TALL = PAGE.normalize('NFC').includes('세로') || PAGE.includes('tall'), LONG = TALL ? 55 : 67.5; // FILE=졸업필름_세로.html 이면 세로판을 시험한다
 // [고장, 화질, 길이, 기대하는 방식, 하려는 일]
 const CASES = {
   normal5: ['', 1080, 5, 'avc/no-preference/canvas'], normal5_720: ['', 720, 5, 'avc/no-preference/canvas'],
   hw5: ['hw', 1080, 5, 'avc/prefer-software/canvas'], canvas5: ['canvas', 1080, 5, 'avc/prefer-software/pixels'], middle5: ['middle', 1080, 5, 'avc/prefer-software/canvas'],
   silent5: ['silent', 1080, 5, 'avc/prefer-software/canvas'], black5: ['black', 1080, 5, 'avc/prefer-software/canvas'], hang5: ['hang', 1080, 5, 'avc/prefer-software/canvas'], avc5: ['avc', 1080, 5, null],
   all: ['all', 1080, 5, null, 'fail'], cancel: ['', 1080, 5, null, 'cancel'], gpu: ['', 1080, 5, null, 'gpu'],
-  normal67: ['', 1080, 67.5, 'avc/no-preference/canvas'], normal67_720: ['', 720, 67.5, 'avc/no-preference/canvas'], hw67: ['hw', 1080, 67.5, 'avc/prefer-software/canvas'], canvas67: ['canvas', 1080, 67.5, 'avc/prefer-software/pixels'],
+  normal67: ['', 1080, LONG, 'avc/no-preference/canvas'], normal67_720: ['', 720, LONG, 'avc/no-preference/canvas'], hw67: ['hw', 1080, LONG, 'avc/prefer-software/canvas'], canvas67: ['canvas', 1080, LONG, 'avc/prefer-software/pixels'],
 };
-const AT = secs => secs === 5 ? [['title', 1], ['title', 2.5], ['title', 3.8]] : [['camera', 1.5], ['camera', 5.2], ['title', 11], ['strip', 18.7], ['darkroom', 26.5], ['cuts', 34.3], ['table', 41.5], ['line', 45.1], ['letter', 56.3], ['finale', 60], ['finale', 66.3], ['finale', 67.3]]; // 전환과 끝의 페이드를 피한, 장면이 머무는 순간
+const AT = secs => secs === 5 ? [['title', 1], ['title', 2.5], ['title', 3.8]] : TALL ? [['camera', 1.5], ['title', 8.6], ['strip', 13.2], ['darkroom', 18.8], ['cuts', 22.3], ['table', 31.8], ['line', 35.6], ['letter', 43.6], ['finale', 48], ['finale', 53.6]] : [['camera', 1.5], ['camera', 5.2], ['title', 11], ['strip', 18.7], ['darkroom', 26.5], ['cuts', 34.3], ['table', 41.5], ['line', 45.1], ['letter', 56.3], ['finale', 60], ['finale', 66.3], ['finale', 67.3]]; // 전환과 끝의 페이드를 피한, 장면이 머무는 순간
 const want = process.argv.slice(2), names = want.length ? want : Object.keys(CASES), b = await launch(); let fails = 0;
 const ok = (n, v, x = '') => { if (!v) fails++; console.log(v ? '  통과' : '  실패!!', n, x); };
 const mean = a => a.reduce((n, x) => n + x, 0) / a.length, corr = (a, b) => { const p = mean(a), q = mean(b); let n = 0, u = 0, v = 0; a.forEach((x, i) => { n += (x - p) * (b[i] - q); u += (x - p) ** 2; v += (b[i] - q) ** 2; }); return n / Math.sqrt(u * v); };
@@ -46,7 +47,7 @@ for (const name of names) {
   const [fault, height, secs, way, act] = CASES[name]; console.log(`\n[${name}] 고장=${fault || '없음'} ${height}p ${secs}초`);
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), p = await ctx.newPage(), $e = (f, a) => p.evaluate(f, a);
   p.on('pageerror', e => { ok('페이지 오류 없음', false, e.message); }); p.on('dialog', d => d.accept()); await p.addInitScript(() => { delete window.showSaveFilePicker; }); await p.addInitScript(TINY); await p.addInitScript(FAULT, fault);
-  await p.goto(pathToFileURL('졸업필름.html').href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
+  await p.goto(pathToFileURL(PAGE).href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
   if (secs === 5) for (const id of ['camera', 'strip', 'darkroom', 'cuts', 'table', 'line', 'letter', 'finale']) { await p.click(`[data-id=${id}]`); await p.click('#skip'); }
   await p.click('[data-id=title]'); await p.fill('#f_name', '저장시험'); await p.waitForTimeout(1200); await p.selectOption('#size', String(height));
 
@@ -60,11 +61,11 @@ for (const name of names) {
     await $e(() => { __fault = ''; }); const btn = act === 'gpu' ? '#html' : '#mp4', [d] = await Promise.all([p.waitForEvent('download', { timeout: 120000 }), p.click(btn)]), f = `.shots/mp4_${name}_again.${act === 'gpu' ? 'html' : 'mp4'}`; await d.saveAs(f); ok(act === 'gpu' ? '중단 뒤 HTML 저장' : '바로 다시 저장', statSync(f).size > 1e6, (statSync(f).size / 1e6).toFixed(1) + 'MB'); await ctx.close(); continue;
   }
   const at = AT(secs), diff = []; await $e(ks => { __want = ks; }, [0, secs * 24 - 1, ...at.map(x => Math.round(x[1] * 24))]);
-  const t0 = Date.now(), [d] = await Promise.all([p.waitForEvent('download', { timeout: 1500000 }), p.click('#mp4')]), f = `.shots/mp4_${name}.mp4`; await d.saveAs(f); await p.waitForFunction(() => !mp4.disabled); const r = JSON.parse(await $e(() => document.documentElement.dataset.mp4));
+  const t0 = Date.now(), [d] = await Promise.all([p.waitForEvent('download', { timeout: 1500000 }), p.click('#mp4')]), f = `.shots/mp4_${TALL ? 'tall_' : ''}${name}.mp4`; await d.saveAs(f); await p.waitForFunction(() => !mp4.disabled); const r = JSON.parse(await $e(() => document.documentElement.dataset.mp4));
   console.log(`  저장 ${((Date.now() - t0) / 1000).toFixed(1)}초 ${(statSync(f).size / 1e6).toFixed(1)}MB`, r.way, r.codec, '| 실패한 방식', JSON.stringify(r.tried)); console.log('  인코더:', await $e(() => __log)); console.log('  안내:', await $e(() => note.textContent)); if (way) ok('예상한 방식으로 저장', r.way === way, r.way);
   // 파일 검사
   const pr = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-show_entries', 'stream=codec_type,codec_name,profile,width,height,nb_read_frames,duration,sample_rate,color_space,color_range', '-of', 'json', f])).streams, v = pr.find(s => s.codec_type === 'video'), a = pr.find(s => s.codec_type === 'audio');
-  ok('화면 크기', v.height === height && v.width === height * 16 / 9, `${v.width}x${v.height} ${v.codec_name} ${v.profile} ${v.color_space}/${v.color_range}`); ok('프레임 수', +v.nb_read_frames === secs * 24, v.nb_read_frames); ok('영상·소리 길이', Math.abs(v.duration - secs) < .05 && Math.abs(a.duration - secs) < .1, `${v.duration} / ${a.duration} ${a.codec_name}`);
+  ok('화면 크기', (TALL ? v.width === height && v.height === height * 16 / 9 : v.height === height && v.width === height * 16 / 9), `${v.width}x${v.height} ${v.codec_name} ${v.profile} ${v.color_space}/${v.color_range}`); ok('프레임 수', +v.nb_read_frames === secs * 24, v.nb_read_frames); ok('영상·소리 길이', Math.abs(v.duration - secs) < .05 && Math.abs(a.duration - secs) < .1, `${v.duration} / ${a.duration} ${a.codec_name}`);
   const err = spawnSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'null', '-']).stderr.toString(); ok('디코딩 오류 없음', !err, err.slice(0, 200));
   const lv = Array.from({ length: Math.round(secs / 2.5) }, (_, i) => level(f, i * 2.5, 2.5)); ok('모든 구간에 소리', lv.every(x => x > -60), lv.join(' '));
   // 장면마다 머무는 순간을 편집 화면과 견준다. 편집 화면에는 전환과 끝의 페이드가 없으므로 그 구간은 피한다

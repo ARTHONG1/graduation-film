@@ -6,7 +6,7 @@ const deckOf = f => { const s = readFileSync(f, 'utf8'), o = '<script id="deck" 
 try {
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }); await ctx.addInitScript(() => { delete window.showSaveFilePicker; });
   const p = await ctx.newPage(); p.on('pageerror', e => ok('페이지 오류 없음', false, e.message)); p.on('dialog', d => d.accept());
-  await p.goto(pathToFileURL('졸업필름.html').href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
+  await p.goto(pathToFileURL(process.env.FILE ?? '졸업필름.html').href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
   const save = async f => { const [d] = await Promise.all([p.waitForEvent('download', { timeout: 120000 }), p.click('#html')]); await d.saveAs(f); await p.waitForFunction(() => !html.disabled); return deckOf(f); };
   const add = async names => { const t = Date.now(); await p.setInputFiles('#files', names.map(n => DIR + n)); await p.waitForTimeout(300); await p.waitForFunction(() => !/읽고 있어요/.test(note.textContent) && !html.disabled, null, { timeout: 180000 }); return [await p.evaluate(() => note.textContent), ((Date.now() - t) / 1000).toFixed(1)]; };
   const good = readdirSync(DIR).filter(f => /^o\d.*\.jpg$|\.png$/.test(f)).sort(); console.log('넣는 파일:', good.map(f => `${f} ${(statSync(DIR + f).size / 1e6).toFixed(1)}MB`).join(', '));

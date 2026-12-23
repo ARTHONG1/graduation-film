@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>졸업 필름</title>
+<meta name="description" content="사진을 넣으면 필름 카메라 느낌의 졸업 영상이 됩니다. 가로와 세로 가운데 골라 만들 수 있고, 사진은 이 기기 밖으로 나가지 않아요.">
+<meta property="og:title" content="졸업 필름">
+<meta property="og:description" content="사진을 넣으면 필름 카메라 느낌의 졸업 영상이 됩니다. 가로와 세로 가운데 골라 만들 수 있고, 사진은 이 기기 밖으로 나가지 않아요.">
+<!-- 사용한 라이브러리의 라이선스: https://arthong1.github.io/graduation-film/licenses.txt -->
+<link rel="icon" href="data:,">
+<style>
+:root { --bg: #15100c; --ink: #f6ead6; --dim: #c2ae95; --amber: #f3a63b; --pad: clamp(20px, 5vw, 80px); --gap: clamp(28px, 5vw, 76px); color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100dvh; background: radial-gradient(90% 80% at 72% 40%, #4a2a12 0, #1e120a 48%, #0b0605 100%) fixed var(--bg); color: var(--ink); font: 16px/1.5 "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif; word-break: keep-all; }
+/* 두 필름의 높이를 같게 두어 가로와 세로의 차이만 보이게 한다 */
+main { --h: min(54dvh, (100vw - 2 * var(--pad) - var(--gap)) / 2.3403); min-height: 100dvh; width: max-content; max-width: 100%; margin: 0 auto; padding: 28px var(--pad); display: grid; align-content: center; gap: clamp(20px, 4dvh, 40px); }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 32px; }
+h1 { line-height: 0; margin-left: -6px; }
+#sign { width: clamp(220px, 24vw, 340px); height: auto; }
+header p { font-size: 18px; max-width: 27em; }
+nav { display: flex; gap: var(--gap); }
+nav a { color: inherit; text-decoration: none; display: grid; gap: 14px; align-content: start; }
+nav canvas { display: block; height: var(--h); border-radius: 8px; background: #1c0d07; box-shadow: 0 24px 70px #000a; transition: box-shadow .2s, transform .2s; }
+#wide canvas { aspect-ratio: 16 / 9; }
+#tall canvas { aspect-ratio: 9 / 16; }
+nav a:hover canvas { box-shadow: 0 0 0 3px var(--amber), 0 24px 70px #000a; }
+nav a:active canvas { transform: scale(.99); }
+nav a:focus-visible { outline: none; }
+nav a:focus-visible canvas { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--amber); }
+h2 { font-size: 22px; line-height: 1.3; }
+nav p { color: var(--dim); }
+@media (max-width: 720px) {
+  main { width: auto; align-content: start; gap: 24px; }
+  header p { font-size: 16px; }
+  nav { flex-direction: column; gap: 28px; }
+  nav canvas { height: auto; }
+  #wide canvas { width: 100%; }
+  #tall { grid-template-columns: 44% minmax(0, 1fr); gap: 18px; align-items: center; }
+  #tall canvas { width: 100%; }
+}
+/* 눕힌 휴대폰과 작은 휴대폰에서도 두 선택지의 이름이 첫 화면에 다 보이게 줄인다 */
+@media (min-width: 721px) and (max-height: 480px) { main { --h: 42dvh; padding-block: 12px; gap: 12px; } #sign { width: 180px; } nav a { gap: 8px; } }
+@media (max-width: 720px) and (max-height: 620px) { main { padding-block: 14px; gap: 12px; } #sign { width: 170px; } nav { gap: 14px; } nav a { gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { nav canvas { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><canvas id="sign" width="1520" height="520" role="img" aria-label="졸업 필름"></canvas></h1>
+    <p>사진을 넣으면 졸업 영상이 됩니다. 어디에서 볼 영상인지 골라 주세요. 사진은 이 기기 밖으로 나가지 않아요.</p>
+  </header>
+  <nav aria-label="영상 모양 고르기">
+    <a id="wide" href="wide/"><canvas id="wideFilm" aria-hidden="true"></canvas><div><h2>가로 영상 만들기</h2><p>교실 화면이나 컴퓨터에서 볼 때. 1분 7초</p></div></a>
+    <a id="tall" href="tall/"><canvas id="tallFilm" aria-hidden="true"></canvas><div><h2>세로 영상 만들기</h2><p>쇼츠나 휴대폰에서 볼 때. 55초</p></div></a>
+  </nav>
+</main>
+<!--SCRIPTS-->
+</body>
+</html>

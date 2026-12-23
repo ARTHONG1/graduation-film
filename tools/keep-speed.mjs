@@ -9,7 +9,7 @@ try {
     let last = 0; const f = n => { if (last) window.__gap.push([n, n - last]); last = n; requestAnimationFrame(f); }; requestAnimationFrame(f);
     new PerformanceObserver(l => { for (const e of l.getEntries()) window.__long.push([e.startTime, e.duration]); }).observe({ entryTypes: ['longtask'] });
   });
-  await p.goto(pathToFileURL('졸업필름.html').href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
+  await p.goto(pathToFileURL(process.env.FILE ?? '졸업필름.html').href); await p.waitForFunction(() => document.documentElement.dataset.ready, null, { timeout: 180000 }); await p.click('#make'); await p.waitForFunction(() => !stage.classList.contains('hero') && !document.documentElement.classList.contains('enter'));
   await p.setInputFiles('#files', Array.from({ length: N }, (_, i) => `.shots/num/${String(i + 1).padStart(2, '0')}.jpg`)); await p.waitForFunction(n => note.textContent.includes(`사진 ${n}장을`), N, { timeout: 180000 });
   await p.setInputFiles('#music', '.shots/song.mp3'); await p.waitForFunction(() => !sound.hidden); await p.click('[data-id=letter]'); await p.waitForTimeout(3000);
   const now = () => p.evaluate(() => performance.now());
